@@ -149,7 +149,7 @@ log_info ""
 
 log_info "Setting up Cloud Scheduler job..."
 SCHEDULE=${BACKUP_SCHEDULE:-"0 2 * * *"}  # daily at 2am UTC
-JOB_URI="https://$GCP_REGION-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/$GCP_PROJECT_ID/jobs/$JOB_NAME:run"
+JOB_URI="https://run.googleapis.com/v2/projects/${GCP_PROJECT_ID}/locations/${GCP_REGION}/jobs/${JOB_NAME}:run"
 
 SCHEDULER_SERVICE_ACCOUNT="${GCP_PROJECT_ID}@appspot.gserviceaccount.com"
 
@@ -168,7 +168,8 @@ if gcloud scheduler jobs describe "$SCHEDULER_JOB_NAME" --location="$GCP_REGION"
         --schedule="$SCHEDULE" \
         --uri="$JOB_URI" \
         --http-method="POST" \
-        --oidc-service-account-email="$SCHEDULER_SERVICE_ACCOUNT" \
+        --oauth-service-account-email="$SCHEDULER_SERVICE_ACCOUNT" \
+        --oauth-token-scope="https://www.googleapis.com/auth/cloud-platform" \
         --project="$GCP_PROJECT_ID"; then
         log_error "Failed to update Cloud Scheduler job"
         exit 1
@@ -181,7 +182,8 @@ else
         --schedule="$SCHEDULE" \
         --uri="$JOB_URI" \
         --http-method="POST" \
-        --oidc-service-account-email="$SCHEDULER_SERVICE_ACCOUNT" \
+        --oauth-service-account-email="$SCHEDULER_SERVICE_ACCOUNT" \
+        --oauth-token-scope="https://www.googleapis.com/auth/cloud-platform" \
         --time-zone="UTC" \
         --project="$GCP_PROJECT_ID"; then
         log_error "Failed to create Cloud Scheduler job"
