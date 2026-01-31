@@ -2,7 +2,9 @@
 # db backup script for cr job
 
 set -e
-source "$(dirname $0)/scripts-utils.sh"
+source /scripts-utils.sh
+
+log_info "Backup job starting."
 
 DB_HOST=${DB_HOST:-""}
 DB_PORT=${DB_PORT:-"5432"}
