@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { EntryBlock } from '../components/editor/EntryBlock';
 import { useTodayEntry } from '../hooks/useTodayEntry';
 import { DateHeader } from '../components/layout/DateHeader';
-import { MetricsIconButton } from '../components/metrics/MetricsIconButton';
+import { ActionFAB } from '../components/fab/ActionFAB';
 import { MetricsPopup } from '../components/metrics/MetricsPopup';
+import { PromptMenu } from '../components/prompts/PromptMenu';
+import { prompts } from '../data/prompts';
 import { MetricsCompletionPrompt } from '../components/metrics/MetricsCompletionPrompt';
 import { useMetrics } from '../hooks/useMetrics';
 import { getDateRange } from '../utils/dateFormatting';
@@ -32,6 +34,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics } = useMetrics(targetDate);
   
   const [isMetricsPopupOpen, setIsMetricsPopupOpen] = useState(false);
+  const [isPromptMenuOpen, setIsPromptMenuOpen] = useState(false);
   const typingEditorsRef = useRef<Set<string>>(new Set());
   const [isTyping, setIsTyping] = useState(false);
   
@@ -354,6 +357,20 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
     setPendingIncompleteDates([]);
   }, []);
 
+  // Handle prompt selected: create entry with "# <Prompt>\n\n"
+  const handlePromptSelected = useCallback(
+    async (promptText: string) => {
+      const content = `### Prompt:\n\n> ${promptText}\n\n### Entry\n\n`;
+      try {
+        await createEntry(content);
+        setIsPromptMenuOpen(false);
+      } catch (error) {
+        console.error('Failed to create prompt entry:', error);
+      }
+    },
+    [createEntry]
+  );
+
   // Handle metrics save - handles both normal saves and completion flow saves
   const handleMetricsSave = useCallback(async (updatedMetrics: DailyMetrics) => {
     const saved = await saveMetrics(updatedMetrics);
@@ -425,9 +442,12 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         />
       </div>
       
-      {/* Metrics Icon Button - Hide when typing */}
+      {/* Action FAB - Hide when typing */}
       {!(isTyping) && (
-        <MetricsIconButton onClick={() => setIsMetricsPopupOpen(true)} />
+        <ActionFAB
+          onOpenMetrics={() => setIsMetricsPopupOpen(true)}
+          onOpenPrompt={() => setIsPromptMenuOpen(true)}
+        />
       )}
       
       {/* Metrics Popup */}
@@ -449,6 +469,14 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         savedDate={lastSavedDate || targetDate}
         missingCount={pendingIncompleteDates.length}
         onConfirm={handleCompletionPromptConfirm}
+      />
+
+      {/* Prompt Menu */}
+      <PromptMenu
+        isOpen={isPromptMenuOpen}
+        onClose={() => setIsPromptMenuOpen(false)}
+        onPromptSelected={handlePromptSelected}
+        prompts={prompts}
       />
     </div>
   );
