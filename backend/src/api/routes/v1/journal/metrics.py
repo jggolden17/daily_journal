@@ -1,3 +1,5 @@
+import datetime as dt
+
 from api.api_schemas.journal.metrics import (
     MetricCreateSchema,
     MetricPatchSchema,
@@ -22,7 +24,7 @@ from api.utils.utils import (
     validate_page_params,
     validate_sort_params,
 )
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 router = APIRouter(prefix="/" + METRICS_URL)
 
@@ -32,16 +34,27 @@ async def get_data(
     session: DBSessionDep,
     current_user: CurrentUser,
     ids: OptionalUUIDList = None,
+    start_date: dt.date | None = Query(None, description="Filter by thread date (inclusive)"),
+    end_date: dt.date | None = Query(None, description="Filter by thread date (inclusive)"),
     page_params: PageParams = Depends(validate_page_params),
     sort_params: SortParams = Depends(validate_sort_params),
 ) -> PaginatedResponse[list[MetricSchema]]:
     """get (with pagination)"""
     try:
-        data, total_records = await MetricsService(session).get_all_paginated(
+        rows, total_records = await MetricsService(
+            session
+        ).get_all_paginated_with_thread(
+            current_user.id,
             ids,
             page_params,
             sort_params,
+            start_date=start_date,
+            end_date=end_date,
         )
+        data = [
+            MetricSchema.model_validate(metric).model_copy(update={"date": thread_date})
+            for metric, thread_date in rows
+        ]
         return create_paged_response(page_params, sort_params, total_records, data)
     except DataValidationError as e:
         raise HTTPException(

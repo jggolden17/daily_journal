@@ -118,6 +118,12 @@ export function BurgerMenu() {
                 >
                   View Metric Charts
                 </button>
+                <button
+                  onClick={() => handleNavigate('/reflections')}
+                  className="w-full text-left px-4 py-3 text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                >
+                  Reflections
+                </button>
                 <div className="border-t border-gray-200 my-2" />
                 <button
                   onClick={handleLogout}

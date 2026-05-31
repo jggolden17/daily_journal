@@ -24,4 +24,8 @@ tags_metadata = [
         "name": "Threads",
         "description": "Operations with threads",
     },
+    {
+        "name": "Reflections",
+        "description": "Operations with reflections",
+    },
 ]

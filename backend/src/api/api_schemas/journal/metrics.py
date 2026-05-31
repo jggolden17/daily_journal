@@ -1,7 +1,35 @@
 import datetime as dt
 import uuid
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_serializer
+
+
+def _serialize_naps_for_db(naps: list | None) -> list[dict] | None:
+    """Convert naps to JSONB-serializable list of dicts (ISO datetimes, quality int)."""
+    if naps is None:
+        return None
+    result = []
+    for n in naps:
+        if hasattr(n, "model_dump"):
+            d = n.model_dump()
+        else:
+            d = dict(n) if isinstance(n, dict) else {}
+        asleep_at = d.get("asleep_at")
+        awoke_at = d.get("awoke_at")
+        if hasattr(asleep_at, "isoformat"):
+            asleep_at = asleep_at.isoformat()
+        if hasattr(awoke_at, "isoformat"):
+            awoke_at = awoke_at.isoformat()
+        result.append({"asleep_at": asleep_at, "awoke_at": awoke_at, "quality": d.get("quality")})
+    return result
+
+
+class NapSchema(BaseModel):
+    """Schema for a single nap entry (asleep_at, awoke_at, quality)."""
+
+    asleep_at: dt.datetime
+    awoke_at: dt.datetime
+    quality: int = Field(..., ge=1, le=7)
 
 
 class MetricSchema(BaseModel):
@@ -9,6 +37,7 @@ class MetricSchema(BaseModel):
 
     id: uuid.UUID
     thread_id: uuid.UUID
+    date: Optional[dt.date] = None
     asleep_by: dt.datetime | None
     awoke_at: dt.datetime | None
     out_of_bed_at: dt.datetime | None
@@ -18,6 +47,7 @@ class MetricSchema(BaseModel):
     paid_productivity: float | None
     personal_productivity: float | None
     additional_metrics: dict | None
+    naps: list[NapSchema] | None = None
     created_at: dt.datetime
     updated_at: dt.datetime
 
@@ -39,6 +69,11 @@ class MetricCreateSchema(BaseModel):
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
+    naps: Optional[list[NapSchema]] = None
+
+    @field_serializer("naps")
+    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+        return _serialize_naps_for_db(naps)
 
 
 class MetricUpdateSchema(BaseModel):
@@ -54,6 +89,11 @@ class MetricUpdateSchema(BaseModel):
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
+    naps: Optional[list[NapSchema]] = None
+
+    @field_serializer("naps")
+    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+        return _serialize_naps_for_db(naps)
 
 
 class MetricPatchSchema(BaseModel):
@@ -70,6 +110,11 @@ class MetricPatchSchema(BaseModel):
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
+    naps: Optional[list[NapSchema]] = None
+
+    @field_serializer("naps")
+    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+        return _serialize_naps_for_db(naps)
 
 
 class MetricUpsertSchema(BaseModel):
@@ -85,3 +130,8 @@ class MetricUpsertSchema(BaseModel):
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
+    naps: Optional[list[NapSchema]] = None
+
+    @field_serializer("naps")
+    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+        return _serialize_naps_for_db(naps)

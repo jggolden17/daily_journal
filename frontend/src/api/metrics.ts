@@ -9,15 +9,18 @@ interface SingleItemResponse<T> {
 
 interface PaginatedResponse<T> {
   data: T[];
-  total: number;
-  page: number;
+  current_page: number;
   page_size: number;
+  total_records: number;
   total_pages: number;
+  sort_by: string;
+  sort_direction: string;
 }
 
 interface MetricResponse {
   id: string;
   thread_id: string;
+  date?: string;
   asleep_by: string | null;
   awoke_at: string | null;
   out_of_bed_at: string | null;
@@ -27,8 +30,51 @@ interface MetricResponse {
   paid_productivity: number | null;
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
+  naps: { asleep_at: string; awoke_at: string; quality: number }[] | null;
   created_at: string;
   updated_at: string;
+}
+
+function daysBetween(from: string, to: string): number {
+  const start = new Date(from);
+  const end = new Date(to);
+  const diffMs = end.getTime() - start.getTime();
+  return Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
+}
+
+async function fetchAllMetricsInRange(
+  from: string,
+  to: string
+): Promise<MetricResponse[]> {
+  const pageSize = 1000;
+  const rangeDays = daysBetween(from, to);
+
+  const params = new URLSearchParams({
+    start_date: from,
+    end_date: to,
+    sort_by: 'date',
+    sort_direction: 'asc',
+    page_size: String(pageSize),
+    current_page: '1',
+  });
+
+  const firstPage = await apiClient.get<PaginatedResponse<MetricResponse>>(
+    `/latest/metrics?${params.toString()}`
+  );
+
+  const allMetrics = [...firstPage.data];
+
+  if (rangeDays > 1000 && firstPage.total_pages > 1) {
+    for (let page = 2; page <= firstPage.total_pages; page++) {
+      params.set('current_page', String(page));
+      const pageResponse = await apiClient.get<PaginatedResponse<MetricResponse>>(
+        `/latest/metrics?${params.toString()}`
+      );
+      allMetrics.push(...pageResponse.data);
+    }
+  }
+
+  return allMetrics;
 }
 
 // Helper to convert backend metric to frontend format
@@ -44,6 +90,7 @@ function metricToDailyMetrics(metric: MetricResponse, date: string): DailyMetric
     overall_mood: metric.overall_mood,
     paid_productivity: metric.paid_productivity,
     personal_productivity: metric.personal_productivity,
+    naps: metric.naps ?? null,
   };
 }
 
@@ -51,7 +98,7 @@ function metricToDailyMetrics(metric: MetricResponse, date: string): DailyMetric
 function dailyMetricsToMetricCreate(
   metrics: DailyMetrics,
   thread_id: string
-): Omit<MetricResponse, 'id' | 'created_at' | 'updated_at'> {
+): Omit<MetricResponse, 'id' | 'created_at' | 'updated_at' | 'date'> {
   return {
     thread_id,
     asleep_by: metrics.asleep_by || null,
@@ -63,6 +110,7 @@ function dailyMetricsToMetricCreate(
     paid_productivity: metrics.paid_productivity ?? null,
     personal_productivity: metrics.personal_productivity ?? null,
     additional_metrics: null,
+    naps: metrics.naps ?? null,
   };
 }
 
@@ -71,21 +119,18 @@ export const metricsApi = {
    * Get metrics for a specific date
    */
   async getDaily(date: string): Promise<DailyMetrics | null> {
-    // First, get or create the thread for this date
     const thread = await threadsApi.getOrCreateThread(date);
-    
-    // Get all metrics and filter by thread_id
-    // Note: In a production app, you'd want a dedicated endpoint like /metrics/thread/{thread_id}
+
     const response = await apiClient.get<PaginatedResponse<MetricResponse>>(
-      `/latest/metrics?page=1&page_size=100`
+      '/latest/metrics?current_page=1&page_size=1000&sort_by=date&sort_direction=desc'
     );
-    
+
     const metric = response.data.find((m) => m.thread_id === thread.id);
-    
+
     if (!metric) {
       return null;
     }
-    
+
     return metricToDailyMetrics(metric, date);
   },
 
@@ -93,21 +138,19 @@ export const metricsApi = {
    * Save metrics for a specific date (uses upsert)
    */
   async saveDaily(date: string, metrics: DailyMetrics): Promise<DailyMetrics> {
-    // Get or create the thread for this date
     const thread = await threadsApi.getOrCreateThread(date);
-    
-    // Use upsert to create or update the metric
+
     const metricData = dailyMetricsToMetricCreate(metrics, thread.id);
-    
+
     const response = await apiClient.post<SingleItemResponse<MetricResponse[]>>(
       '/latest/metrics/upsert',
       [metricData]
     );
-    
+
     if (!response.data || response.data.length === 0) {
       throw new Error('Failed to save metrics: no data returned');
     }
-    
+
     return metricToDailyMetrics(response.data[0], date);
   },
 
@@ -115,32 +158,12 @@ export const metricsApi = {
    * Get metrics summary for a date range
    */
   async getSummary(from: string, to: string): Promise<MetricsSummary> {
-    // Get all metrics (in production, you'd want date filtering on the backend)
-    const response = await apiClient.get<PaginatedResponse<MetricResponse>>(
-      `/latest/metrics?page=1&page_size=1000`
-    );
-    
-    // Get all threads to map thread_id to date
-    const threadsResponse = await apiClient.get<PaginatedResponse<{ id: string; date: string }>>(
-      `/latest/threads?page=1&page_size=1000`
-    );
-    
-    const threadDateMap = new Map(
-      threadsResponse.data.map((t) => [t.id, t.date])
-    );
-    
-    // Filter metrics by date range and convert to DailyMetrics
-    const data: DailyMetrics[] = response.data
-      .map((metric) => {
-        const date = threadDateMap.get(metric.thread_id);
-        if (!date || date < from || date > to) {
-          return null;
-        }
-        return metricToDailyMetrics(metric, date);
-      })
-      .filter((m): m is DailyMetrics => m !== null);
-    
-    // Calculate averages
+    const metrics = await fetchAllMetricsInRange(from, to);
+
+    const data: DailyMetrics[] = metrics
+      .filter((metric) => metric.date)
+      .map((metric) => metricToDailyMetrics(metric, metric.date!));
+
     const averages: MetricsSummary['averages'] = {};
     if (data.length > 0) {
       const numericFields = [
@@ -150,7 +173,7 @@ export const metricsApi = {
         'paid_productivity',
         'personal_productivity',
       ] as const;
-      
+
       numericFields.forEach((field) => {
         const values = data
           .map((d) => d[field])
@@ -169,4 +192,3 @@ export const metricsApi = {
     };
   },
 };
-

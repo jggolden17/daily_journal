@@ -9,14 +9,16 @@ interface AppLayoutProps {
 export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
   const isHomePage = location.pathname === '/';
+  const isReflectionsPage = location.pathname.startsWith('/reflections');
+  const isFullBleed = isHomePage || isReflectionsPage;
 
   return (
-    <div className={`min-h-screen ${isHomePage ? 'bg-white' : 'bg-gray-50'}`}>
+    <div className={`min-h-screen ${isFullBleed ? 'bg-white' : 'bg-gray-50'}`}>
       {/* Show burger menu on all authenticated pages */}
       <BurgerMenu />
 
       {/* For home page, no padding/constraints - content fills viewport */}
-      {isHomePage ? (
+      {isFullBleed ? (
         <main className="h-screen w-full">
           {children}
         </main>

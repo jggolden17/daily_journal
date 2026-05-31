@@ -3,6 +3,8 @@ import { AppLayout } from './components/layout/AppLayout';
 import { TodayPage } from './pages/TodayPage';
 import { DayPage } from './pages/DayPage';
 import { MetricsPage } from './pages/MetricsPage';
+import { ReflectionsPage } from './pages/ReflectionsPage';
+import { ReflectionView } from './pages/ReflectionView';
 import { LoginPage } from './pages/LoginPage';
 import { useAuth } from './hooks/useAuth';
 
@@ -72,6 +74,26 @@ function App() {
             <ProtectedRoute>
               <AppLayout>
                 <MetricsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reflections"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <ReflectionsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reflections/view"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <ReflectionView />
               </AppLayout>
             </ProtectedRoute>
           }
