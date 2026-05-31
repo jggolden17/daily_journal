@@ -63,12 +63,18 @@ function calculateInBedDuration(
   return diffMs / (1000 * 60 * 60);
 }
 
+interface NapWindow {
+  start: number;
+  end: number;
+}
+
 interface SleepWindowData {
   date: string;
   sleepStart: number | null;
   sleepEnd: number | null;
   inBedStart: number | null;
   inBedEnd: number | null;
+  napWindows: NapWindow[];
 }
 
 export function SleepWindowChart({
@@ -139,12 +145,23 @@ export function SleepWindowChart({
         ? Math.min(inBedStart + inBedDuration, 24)
         : null;
 
+    const napWindows: NapWindow[] = (metrics?.naps ?? [])
+      .map((nap) => {
+        const start = timeToShiftedHours(nap.asleep_at);
+        const duration = calculateSleepDuration(nap.asleep_at, nap.awoke_at);
+        if (start === null || duration === null) return null;
+        const end = Math.min(start + duration, 24);
+        return { start, end };
+      })
+      .filter((w): w is NapWindow => w !== null);
+
     return {
       date,
       sleepStart,
       sleepEnd,
       inBedStart,
       inBedEnd,
+      napWindows,
     };
   });
 
@@ -333,6 +350,24 @@ export function SleepWindowChart({
                     style={{ cursor: 'pointer' }}
                   />
                 )}
+
+                {item.napWindows.map((nap, napIdx) => (
+                  <rect
+                    key={`${item.date}-nap-${napIdx}`}
+                    x={xCenter - sleepWidth / 2}
+                    y={hourToY(nap.start)}
+                    width={sleepWidth}
+                    height={Math.max(
+                      hourToY(nap.end) - hourToY(nap.start),
+                      2,
+                    )}
+                    fill="#4a5568"
+                    opacity={hoveredDate === item.date ? 1 : 0.85}
+                    onMouseEnter={() => setHoveredDate(item.date)}
+                    onMouseLeave={() => setHoveredDate(null)}
+                    style={{ cursor: 'pointer' }}
+                  />
+                ))}
 
                 {item.inBedStart !== null && item.inBedEnd !== null && (
                   <rect

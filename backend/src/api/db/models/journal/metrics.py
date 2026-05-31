@@ -28,3 +28,4 @@ class MetricsModel(Base, TimestampMixin):
     paid_productivity: Mapped[float] = mapped_column(Float, nullable=True)
     personal_productivity: Mapped[float] = mapped_column(Float, nullable=True)
     additional_metrics: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    naps: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)

@@ -10,8 +10,16 @@ function getIsoDateOrToday(date?: string) {
   return new Date().toISOString().split('T')[0];
 }
 
-export function useTodayEntry(date?: string) {
+export interface UseTodayEntryOptions {
+  /** Called with the new entry id immediately before entries state is updated (e.g. to set a pending-draft ref so the new entry is not shown in otherEntries on the next render). */
+  onEntryCreated?: (id: string) => void;
+}
+
+export function useTodayEntry(date?: string, options?: UseTodayEntryOptions) {
   const targetDate = getIsoDateOrToday(date);
+  const onEntryCreatedRef = useRef(options?.onEntryCreated);
+  onEntryCreatedRef.current = options?.onEntryCreated;
+
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -53,21 +61,30 @@ export function useTodayEntry(date?: string) {
       previousUserIdRef.current = currentUserId;
       previousDateRef.current = targetDate;
       hasInitializedRef.current = true;
+      // Clear entries immediately when date changes so we never show the previous day's entries
+      if (dateChanged) {
+        setEntries([]);
+      }
       loadEntries();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId, targetDate]);
 
   const createEntry = useCallback(
-    async (content: string) => {
+    async (content: string, options?: { fromDraft?: boolean }) => {
       if (isSavingRef.current) {
         return;
       }
+      const fromDraft = options?.fromDraft === true;
       isSavingRef.current = true;
       const startTime = Date.now();
       setSaving(true);
       try {
         const saved = await journalApi.createEntry(targetDate, content);
+        // Set pending draft ref before state update so the next render can exclude this entry from otherEntries (draft only)
+        if (fromDraft) {
+          onEntryCreatedRef.current?.(saved.id);
+        }
         setEntries((prev) => {
           if (prev.some((e) => e.id === saved.id)) {
             return prev;

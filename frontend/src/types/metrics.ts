@@ -1,3 +1,10 @@
+// Single nap entry (asleep_at, awoke_at, quality 1-7)
+export interface Nap {
+  asleep_at: string; // ISO datetime
+  awoke_at: string; // ISO datetime
+  quality: number;
+}
+
 // Backend metric schema matching
 export interface Metric {
   id: string;
@@ -11,6 +18,7 @@ export interface Metric {
   paid_productivity: number | null;
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
+  naps: Nap[] | null;
   created_at: string; // ISO datetime string
   updated_at: string; // ISO datetime string
 }
@@ -27,6 +35,7 @@ export interface DailyMetrics {
   overall_mood?: number | null; // 1-7 scale
   paid_productivity?: number | null;
   personal_productivity?: number | null;
+  naps?: Nap[] | null;
 }
 
 export interface MetricsSummary {

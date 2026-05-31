@@ -9,6 +9,7 @@ import { PromptMenu } from '../components/prompts/PromptMenu';
 import { prompts } from '../data/prompts';
 import { MetricsCompletionPrompt } from '../components/metrics/MetricsCompletionPrompt';
 import { useMetrics } from '../hooks/useMetrics';
+import { ReflectionPickerModal } from '../components/reflections/ReflectionPickerModal';
 import { getDateRange } from '../utils/dateFormatting';
 import { getDatesWithIncompleteMetrics } from '../utils/metricsHelpers';
 import type { DailyMetrics } from '../types/metrics';
@@ -30,11 +31,16 @@ function normalizeDate(date: string): string {
 export function JournalDayView({ date, loadingMessage = 'Loading entries...', fullScreen = true }: JournalDayViewProps) {
   const targetDate = useMemo(() => normalizeDate(date), [date]);
   const navigate = useNavigate();
-  const { entries, loading, saving, createEntry, updateEntry, deleteEntry, refresh } = useTodayEntry(targetDate);
+  const { entries, loading, saving, createEntry, updateEntry, deleteEntry, refresh } = useTodayEntry(targetDate, {
+    onEntryCreated: (id) => {
+      pendingDraftEntryIdRef.current = id;
+    },
+  });
   const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics } = useMetrics(targetDate);
   
   const [isMetricsPopupOpen, setIsMetricsPopupOpen] = useState(false);
   const [isPromptMenuOpen, setIsPromptMenuOpen] = useState(false);
+  const [isReflectionPickerOpen, setIsReflectionPickerOpen] = useState(false);
   const typingEditorsRef = useRef<Set<string>>(new Set());
   const [isTyping, setIsTyping] = useState(false);
   
@@ -195,7 +201,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
           // Store the content we're about to save so we can identify the entry when it's created
           // This allows us to set pendingDraftEntryIdRef before the entry appears in otherEntries
           const contentToSave = trimmed;
-          const saved = await createEntry(contentToSave);
+          const saved = await createEntry(contentToSave, { fromDraft: true });
           if (saved) {
             // Set pending ref and draftEntryId synchronously to prevent duplicate rendering
             // The ref must be set before React processes the entries state update
@@ -447,6 +453,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         <ActionFAB
           onOpenMetrics={() => setIsMetricsPopupOpen(true)}
           onOpenPrompt={() => setIsPromptMenuOpen(true)}
+          onOpenReflection={() => setIsReflectionPickerOpen(true)}
         />
       )}
       
@@ -477,6 +484,14 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         onClose={() => setIsPromptMenuOpen(false)}
         onPromptSelected={handlePromptSelected}
         prompts={prompts}
+      />
+
+      <ReflectionPickerModal
+        isOpen={isReflectionPickerOpen}
+        onClose={() => setIsReflectionPickerOpen(false)}
+        onSelect={(type, startDate, endDate) => {
+          navigate(`/reflections/view?type=${type}&start=${startDate}&end=${endDate}`);
+        }}
       />
     </div>
   );
