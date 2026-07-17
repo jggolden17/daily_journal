@@ -155,6 +155,25 @@ export const metricsApi = {
   },
 
   /**
+   * Get the earliest metrics date for the current user (all-time).
+   */
+  async getEarliestDate(): Promise<string | null> {
+    const params = new URLSearchParams({
+      sort_by: 'date',
+      sort_direction: 'asc',
+      page_size: '1',
+      current_page: '1',
+    });
+
+    const response = await apiClient.get<PaginatedResponse<MetricResponse>>(
+      `/latest/metrics?${params.toString()}`
+    );
+
+    const first = response.data[0];
+    return first?.date ?? null;
+  },
+
+  /**
    * Get metrics summary for a date range
    */
   async getSummary(from: string, to: string): Promise<MetricsSummary> {

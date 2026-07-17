@@ -1,9 +1,10 @@
 // frontend/src/pages/MetricsPage.tsx
-import { useState, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { MetricsChart } from '../components/metrics/MetricsChart';
 import { SleepWindowChart } from '../components/metrics/SleepWindowChart';
 import { DateRangeSelector } from '../components/metrics/DateRangeSelector';
 import { useMetricsSummary } from '../hooks/useMetrics';
+import { metricsApi } from '../api/metrics';
 import type { DailyMetrics } from '../types/metrics';
 
 type ChartSelection = keyof DailyMetrics | 'sleep_windows';
@@ -24,26 +25,39 @@ const CHART_OPTIONS: ChartOption[] = [
   { key: 'sleep_windows', label: 'Sleep Windows', type: 'sleep' },
 ];
 
+function defaultDateRange() {
+  const today = new Date();
+  const from = new Date(today);
+  from.setDate(from.getDate() - 29);
+  return {
+    from: from.toISOString().split('T')[0],
+    to: today.toISOString().split('T')[0],
+  };
+}
+
 export function MetricsPage() {
-  const [dateRange, setDateRange] = useState({
-    from: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .split('T')[0],
-    to: new Date().toISOString().split('T')[0],
-  });
+  const [dateRange, setDateRange] = useState(defaultDateRange);
+  const [earliestDate, setEarliestDate] = useState<string | null>(null);
 
   const [selectedChart, setSelectedChart] =
     useState<ChartSelection>('overall_mood');
 
   const { summary, loading } = useMetricsSummary(dateRange.from, dateRange.to);
 
-  // Calculate earliest date from data
-  const earliestDate = useMemo(() => {
-    if (!summary || !summary.data.length) return null;
-    return summary.data.reduce((earliest, metric) => {
-      return !earliest || metric.date < earliest ? metric.date : earliest;
-    }, summary.data[0].date);
-  }, [summary]);
+  useEffect(() => {
+    let cancelled = false;
+    metricsApi
+      .getEarliestDate()
+      .then((date) => {
+        if (!cancelled) setEarliestDate(date);
+      })
+      .catch((error) => {
+        console.error('Failed to load earliest metrics date:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleDateRangeChange = (from: string, to: string) => {
     setDateRange({ from, to });
