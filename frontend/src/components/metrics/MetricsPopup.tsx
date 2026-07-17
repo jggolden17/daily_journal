@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { MetricsSlider } from "./MetricsSlider";
+import { TimeInput12h } from "../ui/TimeInput12h";
 import { getPreviousDay } from "../../utils/dateFormatting";
 import type { DailyMetrics, Nap } from "../../types/metrics";
 
@@ -313,11 +314,9 @@ export function MetricsPopup({
                       onChange={(e) => setAsleepByDate(e.target.value)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
                     />
-                    <input
-                      type="time"
+                    <TimeInput12h
                       value={asleepByTime}
-                      onChange={(e) => setAsleepByTime(e.target.value)}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
+                      onChange={setAsleepByTime}
                     />
                   </div>
                 </div>
@@ -334,11 +333,9 @@ export function MetricsPopup({
                       onChange={(e) => setAwokeAtDate(e.target.value)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
                     />
-                    <input
-                      type="time"
+                    <TimeInput12h
                       value={awokeAtTime}
-                      onChange={(e) => setAwokeAtTime(e.target.value)}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
+                      onChange={setAwokeAtTime}
                     />
                   </div>
                 </div>
@@ -355,11 +352,9 @@ export function MetricsPopup({
                       onChange={(e) => setOutOfBedAtDate(e.target.value)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
                     />
-                    <input
-                      type="time"
+                    <TimeInput12h
                       value={outOfBedAtTime}
-                      onChange={(e) => setOutOfBedAtTime(e.target.value)}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
+                      onChange={setOutOfBedAtTime}
                     />
                   </div>
                 </div>
@@ -434,38 +429,34 @@ export function MetricsPopup({
                           <label className="block text-xs text-gray-500">
                             Asleep at
                           </label>
-                          <input
-                            type="time"
+                          <TimeInput12h
                             value={nap.asleepAtTime}
-                            onChange={(e) =>
+                            onChange={(asleepAtTime) =>
                               setNaps((prev) =>
                                 prev.map((n) =>
                                   n.id === nap.id
-                                    ? { ...n, asleepAtTime: e.target.value }
+                                    ? { ...n, asleepAtTime }
                                     : n,
                                 ),
                               )
                             }
-                            className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded"
+                            className="text-sm"
                           />
                         </div>
                         <div>
                           <label className="block text-xs text-gray-500">
                             Awake by
                           </label>
-                          <input
-                            type="time"
+                          <TimeInput12h
                             value={nap.awokeAtTime}
-                            onChange={(e) =>
+                            onChange={(awokeAtTime) =>
                               setNaps((prev) =>
                                 prev.map((n) =>
-                                  n.id === nap.id
-                                    ? { ...n, awokeAtTime: e.target.value }
-                                    : n,
+                                  n.id === nap.id ? { ...n, awokeAtTime } : n,
                                 ),
                               )
                             }
-                            className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded"
+                            className="text-sm"
                           />
                         </div>
                       </div>
