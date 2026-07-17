@@ -122,18 +122,12 @@ export function MetricsPopup({
       setAwokeAtTime("");
     }
 
-    // Initialize out_of_bed_at: default to awoke at if it exists, otherwise use page date
+    // Initialize out_of_bed_at from saved value, otherwise use page date with empty time
     if (metrics?.out_of_bed_at) {
       const outOfBedAt = new Date(metrics.out_of_bed_at);
       setOutOfBedAtDate(formatDateString(outOfBedAt));
       setOutOfBedAtTime(
         `${String(outOfBedAt.getHours()).padStart(2, "0")}:${String(outOfBedAt.getMinutes()).padStart(2, "0")}`,
-      );
-    } else if (metrics?.awoke_at) {
-      const awokeAt = new Date(metrics.awoke_at);
-      setOutOfBedAtDate(formatDateString(awokeAt));
-      setOutOfBedAtTime(
-        `${String(awokeAt.getHours()).padStart(2, "0")}:${String(awokeAt.getMinutes()).padStart(2, "0")}`,
       );
     } else {
       setOutOfBedAtDate(pageDate);
@@ -176,17 +170,6 @@ export function MetricsPopup({
       }
     }
   }, [asleepByTime, asleepByDate, date]);
-
-  // Auto-update out_of_bed_at when awoke_at changes
-  useEffect(() => {
-    if (awokeAtDate && awokeAtTime) {
-      const isOutOfBedEmpty = !outOfBedAtDate || !outOfBedAtTime;
-      if (isOutOfBedEmpty) {
-        setOutOfBedAtDate(awokeAtDate);
-        setOutOfBedAtTime(awokeAtTime);
-      }
-    }
-  }, [awokeAtDate, awokeAtTime]);
 
   // Calculate sleep duration
   const asleepByIso = dateTimeLocalToIso(
