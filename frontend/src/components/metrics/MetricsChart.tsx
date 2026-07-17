@@ -155,7 +155,7 @@ export function MetricsChart({
               textAnchor={isMobile ? 'end' : 'middle'}
             />
             <YAxis
-              domain={isOneToSeven ? [1, 7] : undefined}
+              domain={isOneToSeven ? [0, 7] : undefined}
               tickLine={false}
               axisLine={{ stroke: '#e5e7eb' }}
               allowDecimals={!isOneToSeven}
