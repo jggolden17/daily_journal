@@ -376,7 +376,7 @@ export function MetricsPopup({
                 <MetricsSlider
                   value={sleepQuality}
                   onChange={setSleepQuality}
-                  label="Sleep Quality"
+                  label="Subjective Sleep Quality"
                 />
 
                 {/* Naps */}
@@ -434,9 +434,7 @@ export function MetricsPopup({
                             onChange={(asleepAtTime) =>
                               setNaps((prev) =>
                                 prev.map((n) =>
-                                  n.id === nap.id
-                                    ? { ...n, asleepAtTime }
-                                    : n,
+                                  n.id === nap.id ? { ...n, asleepAtTime } : n,
                                 ),
                               )
                             }

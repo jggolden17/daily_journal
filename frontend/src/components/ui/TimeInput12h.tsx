@@ -1,4 +1,4 @@
-import type { ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import {
   from12hParts,
   hhmmTo12hParts,
@@ -11,11 +11,29 @@ interface TimeInput12hProps {
   className?: string;
 }
 
-const HOURS = Array.from({ length: 12 }, (_, i) => i + 1);
-const MINUTES = Array.from({ length: 60 }, (_, i) => i);
+function formatDisplayValue(value: string): string {
+  const parts = hhmmTo12hParts(value);
+  if (!parts) return "";
+  return `${parts.hour12}:${String(parts.minutes).padStart(2, "0")}`;
+}
 
-const selectClass =
-  "px-2 py-2 border border-gray-300 rounded-md bg-white text-gray-900";
+function parseDisplayValue(value: string): {
+  hour12: number;
+  minutes: number;
+} | null {
+  const trimmed = value.trim();
+  const colonMatch = /^(\d{1,2}):(\d{1,2})$/.exec(trimmed);
+  const compactMatch = /^(\d{1,2})(\d{2})$/.exec(trimmed);
+  const match = colonMatch ?? compactMatch;
+  if (!match) return null;
+
+  const hour12 = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hour12 < 1 || hour12 > 12 || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  return { hour12, minutes };
+}
 
 export function TimeInput12h({
   value,
@@ -23,78 +41,62 @@ export function TimeInput12h({
   className = "",
 }: TimeInput12hProps) {
   const parts = hhmmTo12hParts(value);
-  const hour12 = parts?.hour12 ?? "";
-  const minutes = parts?.minutes ?? "";
   const period = parts?.period ?? "AM";
+  const [draft, setDraft] = useState(() => formatDisplayValue(value));
 
-  const emitChange = (
-    nextHour12: number,
-    nextMinutes: number,
-    nextPeriod: Period,
-  ) => {
-    onChange(from12hParts(nextHour12, nextMinutes, nextPeriod));
-  };
+  useEffect(() => {
+    setDraft(formatDisplayValue(value));
+  }, [value]);
 
-  const handleHourChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    const next = Number(e.target.value);
-    if (Number.isNaN(next)) return;
-    emitChange(next, typeof minutes === "number" ? minutes : 0, period);
-  };
+  const handleTimeChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const nextDraft = e.target.value.replace(/[^\d:]/g, "").slice(0, 5);
+    setDraft(nextDraft);
+    if (!nextDraft) {
+      onChange("");
+      return;
+    }
 
-  const handleMinuteChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    const next = Number(e.target.value);
-    if (Number.isNaN(next)) return;
-    emitChange(typeof hour12 === "number" ? hour12 : 12, next, period);
+    const parsed = parseDisplayValue(nextDraft);
+    if (parsed) {
+      onChange(from12hParts(parsed.hour12, parsed.minutes, period));
+    }
   };
 
   const handlePeriodChange = (nextPeriod: Period) => {
-    emitChange(
-      typeof hour12 === "number" ? hour12 : 12,
-      typeof minutes === "number" ? minutes : 0,
-      nextPeriod,
-    );
+    const parsedDraft = parseDisplayValue(draft);
+    const hour12 = parsedDraft?.hour12 ?? parts?.hour12 ?? 12;
+    const minutes = parsedDraft?.minutes ?? parts?.minutes ?? 0;
+    onChange(from12hParts(hour12, minutes, nextPeriod));
+  };
+
+  const handleBlur = () => {
+    if (!draft) return;
+    const parsed = parseDisplayValue(draft);
+    if (!parsed) {
+      setDraft(formatDisplayValue(value));
+      return;
+    }
+    setDraft(`${parsed.hour12}:${String(parsed.minutes).padStart(2, "0")}`);
+    onChange(from12hParts(parsed.hour12, parsed.minutes, period));
   };
 
   return (
-    <div className={`flex items-center gap-1.5 flex-1 min-w-0 ${className}`}>
-      <select
-        value={hour12 === "" ? "" : hour12}
-        onChange={handleHourChange}
-        className={`${selectClass} flex-1 min-w-0`}
-        aria-label="Hour"
-      >
-        <option value="" disabled>
-          --
-        </option>
-        {HOURS.map((h) => (
-          <option key={h} value={h}>
-            {h}
-          </option>
-        ))}
-      </select>
-      <span className="text-gray-500 font-medium" aria-hidden="true">
-        :
-      </span>
-      <select
-        value={minutes === "" ? "" : minutes}
-        onChange={handleMinuteChange}
-        className={`${selectClass} flex-1 min-w-0`}
-        aria-label="Minute"
-      >
-        <option value="" disabled>
-          --
-        </option>
-        {MINUTES.map((m) => (
-          <option key={m} value={m}>
-            {String(m).padStart(2, "0")}
-          </option>
-        ))}
-      </select>
+    <div className={`flex items-center gap-2 flex-1 min-w-0 ${className}`}>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={draft}
+        onChange={handleTimeChange}
+        onBlur={handleBlur}
+        placeholder="h:mm"
+        aria-label="Time"
+        className="w-20 min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-md bg-white text-gray-900"
+      />
       <div className="flex shrink-0 rounded-md overflow-hidden border border-gray-300">
         <button
           type="button"
           onClick={() => handlePeriodChange("AM")}
-          className={`px-2.5 py-2 text-sm font-medium transition-colors ${
+          className={`px-2 py-2 text-sm font-medium transition-colors ${
             period === "AM"
               ? "bg-blue-600 text-white"
               : "bg-white text-gray-700 hover:bg-gray-50"
@@ -106,7 +108,7 @@ export function TimeInput12h({
         <button
           type="button"
           onClick={() => handlePeriodChange("PM")}
-          className={`px-2.5 py-2 text-sm font-medium transition-colors border-l border-gray-300 ${
+          className={`px-2 py-2 text-sm font-medium transition-colors border-l border-gray-300 ${
             period === "PM"
               ? "bg-blue-600 text-white"
               : "bg-white text-gray-700 hover:bg-gray-50"
