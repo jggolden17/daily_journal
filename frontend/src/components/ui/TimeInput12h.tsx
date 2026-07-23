@@ -11,28 +11,45 @@ interface TimeInput12hProps {
   className?: string;
 }
 
+type ParsedTime = {
+  hour12: number;
+  minutes: number;
+};
+
 function formatDisplayValue(value: string): string {
   const parts = hhmmTo12hParts(value);
   if (!parts) return "";
   return `${parts.hour12}:${String(parts.minutes).padStart(2, "0")}`;
 }
 
-function parseDisplayValue(value: string): {
-  hour12: number;
-  minutes: number;
-} | null {
+function toParsedTime(hour12: number, minutes: number): ParsedTime | null {
+  if (hour12 < 1 || hour12 > 12 || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  return { hour12, minutes };
+}
+
+/** Full parse for blur / commit: colon forms and 3–4 digit compact (e.g. 930 → 9:30). */
+function parseDisplayValue(value: string): ParsedTime | null {
   const trimmed = value.trim();
   const colonMatch = /^(\d{1,2}):(\d{1,2})$/.exec(trimmed);
   const compactMatch = /^(\d{1,2})(\d{2})$/.exec(trimmed);
   const match = colonMatch ?? compactMatch;
   if (!match) return null;
+  return toParsedTime(Number(match[1]), Number(match[2]));
+}
 
-  const hour12 = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hour12 < 1 || hour12 > 12 || minutes < 0 || minutes > 59) {
-    return null;
-  }
-  return { hour12, minutes };
+/**
+ * Live parse while typing: only unambiguous shapes.
+ * Skips 3-digit compact (e.g. "112") which is ambiguous with a prefix of "1123".
+ */
+function parseLiveDisplayValue(value: string): ParsedTime | null {
+  const trimmed = value.trim();
+  const colonMatch = /^(\d{1,2}):(\d{1,2})$/.exec(trimmed);
+  const compactMatch = /^(\d{2})(\d{2})$/.exec(trimmed);
+  const match = colonMatch ?? compactMatch;
+  if (!match) return null;
+  return toParsedTime(Number(match[1]), Number(match[2]));
 }
 
 export function TimeInput12h({
@@ -43,10 +60,12 @@ export function TimeInput12h({
   const parts = hhmmTo12hParts(value);
   const period = parts?.period ?? "AM";
   const [draft, setDraft] = useState(() => formatDisplayValue(value));
+  const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
+    if (isFocused) return;
     setDraft(formatDisplayValue(value));
-  }, [value]);
+  }, [value, isFocused]);
 
   const handleTimeChange = (e: ChangeEvent<HTMLInputElement>) => {
     const nextDraft = e.target.value.replace(/[^\d:]/g, "").slice(0, 5);
@@ -56,7 +75,7 @@ export function TimeInput12h({
       return;
     }
 
-    const parsed = parseDisplayValue(nextDraft);
+    const parsed = parseLiveDisplayValue(nextDraft);
     if (parsed) {
       onChange(from12hParts(parsed.hour12, parsed.minutes, period));
     }
@@ -70,6 +89,7 @@ export function TimeInput12h({
   };
 
   const handleBlur = () => {
+    setIsFocused(false);
     if (!draft) return;
     const parsed = parseDisplayValue(draft);
     if (!parsed) {
@@ -87,6 +107,7 @@ export function TimeInput12h({
         inputMode="numeric"
         value={draft}
         onChange={handleTimeChange}
+        onFocus={() => setIsFocused(true)}
         onBlur={handleBlur}
         placeholder="h:mm"
         aria-label="Time"
