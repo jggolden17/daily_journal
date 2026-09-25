@@ -89,6 +89,7 @@ export function MetricsPopup({
   >(null);
   const [physicalActivity, setPhysicalActivity] = useState<number | null>(null);
   const [overallMood, setOverallMood] = useState<number | null>(null);
+  const [moodVolatility, setMoodVolatility] = useState<number | null>(null);
   const [naps, setNaps] = useState<NapFormEntry[]>([]);
 
   // Initialize form from metrics when popup opens or metrics change
@@ -140,6 +141,7 @@ export function MetricsPopup({
     setPersonalProductivity(metrics?.personal_productivity ?? null);
     setPhysicalActivity(metrics?.physical_activity ?? null);
     setOverallMood(metrics?.overall_mood ?? null);
+    setMoodVolatility(metrics?.mood_volatility ?? null);
     if (metrics?.naps && metrics.naps.length > 0) {
       setNaps(
         metrics.naps.map((nap, i) => {
@@ -245,6 +247,7 @@ export function MetricsPopup({
       personal_productivity: personalProductivity,
       physical_activity: physicalActivity,
       overall_mood: overallMood,
+      mood_volatility: moodVolatility,
       naps: napsPayload.length > 0 ? napsPayload : null,
     };
 
@@ -536,6 +539,12 @@ export function MetricsPopup({
                   value={overallMood}
                   onChange={setOverallMood}
                   label="Overall Mood"
+                />
+
+                <MetricsSlider
+                  value={moodVolatility}
+                  onChange={setMoodVolatility}
+                  label="Mood Volatility"
                 />
 
                 <div className="flex justify-between pt-4">

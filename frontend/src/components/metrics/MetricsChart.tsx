@@ -1,7 +1,9 @@
 // frontend/src/components/metrics/MetricsChart.tsx
 import {
-  BarChart,
+  ComposedChart,
   Bar,
+  Line,
+  Legend,
   XAxis,
   YAxis,
   Tooltip,
@@ -76,12 +78,16 @@ export function MetricsChart({
   const dataMap = new Map<string, DailyMetrics>();
   data.forEach((d) => dataMap.set(d.date, d));
 
+  const showMoodVolatility = metricKey === 'overall_mood';
+
   const chartData = allDates.map((date) => {
     const existingData = dataMap.get(date);
     const value = existingData?.[metricKey];
+    const volatility = existingData?.mood_volatility;
     return {
       date,
       value: typeof value === 'number' ? value : null,
+      volatility: typeof volatility === 'number' ? volatility : null,
     };
   });
 
@@ -135,7 +141,7 @@ export function MetricsChart({
       </div>
       <div className="w-full" style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart
+          <ComposedChart
             data={chartData}
             margin={{ top: 4, right: 12, left: 10, bottom: bottomMargin }}
             barCategoryGap={n > 14 ? '20%' : '30%'}
@@ -170,8 +176,19 @@ export function MetricsChart({
                 return typeof value === 'number' ? value : String(value);
               }}
             />
+            {showMoodVolatility && <Legend />}
             <Bar dataKey="value" fill={color} name={label} />
-          </BarChart>
+            {showMoodVolatility && (
+              <Line
+                dataKey="volatility"
+                name="Mood Volatility"
+                stroke="#111827"
+                strokeWidth={2}
+                dot={{ r: 3 }}
+                connectNulls={false}
+              />
+            )}
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
     </div>
