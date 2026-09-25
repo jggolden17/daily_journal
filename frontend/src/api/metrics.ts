@@ -27,6 +27,7 @@ interface MetricResponse {
   sleep_quality: number | null;
   physical_activity: number | null;
   overall_mood: number | null;
+  mood_volatility: number | null;
   paid_productivity: number | null;
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
@@ -88,6 +89,7 @@ function metricToDailyMetrics(metric: MetricResponse, date: string): DailyMetric
     sleep_quality: metric.sleep_quality,
     physical_activity: metric.physical_activity,
     overall_mood: metric.overall_mood,
+    mood_volatility: metric.mood_volatility,
     paid_productivity: metric.paid_productivity,
     personal_productivity: metric.personal_productivity,
     naps: metric.naps ?? null,
@@ -107,6 +109,7 @@ function dailyMetricsToMetricCreate(
     sleep_quality: metrics.sleep_quality ?? null,
     physical_activity: metrics.physical_activity ?? null,
     overall_mood: metrics.overall_mood ?? null,
+    mood_volatility: metrics.mood_volatility ?? null,
     paid_productivity: metrics.paid_productivity ?? null,
     personal_productivity: metrics.personal_productivity ?? null,
     additional_metrics: null,
@@ -189,6 +192,7 @@ export const metricsApi = {
         'sleep_quality',
         'physical_activity',
         'overall_mood',
+        'mood_volatility',
         'paid_productivity',
         'personal_productivity',
       ] as const;

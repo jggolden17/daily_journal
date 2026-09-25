@@ -15,6 +15,7 @@ export interface Metric {
   sleep_quality: number | null;
   physical_activity: number | null; // minutes or intensity score
   overall_mood: number | null;
+  mood_volatility: number | null;
   paid_productivity: number | null;
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
@@ -33,6 +34,7 @@ export interface DailyMetrics {
   sleep_quality?: number | null; // 1-7 scale
   physical_activity?: number | null; // 1-7 scale
   overall_mood?: number | null; // 1-7 scale
+  mood_volatility?: number | null; // 1-7 scale
   paid_productivity?: number | null;
   personal_productivity?: number | null;
   naps?: Nap[] | null;
@@ -45,6 +47,7 @@ export interface MetricsSummary {
     sleep_quality?: number;
     physical_activity?: number;
     overall_mood?: number;
+    mood_volatility?: number;
     paid_productivity?: number;
     personal_productivity?: number;
     [key: string]: number | undefined;

@@ -25,6 +25,7 @@ class MetricsModel(Base, TimestampMixin):
     sleep_quality: Mapped[float] = mapped_column(Float, nullable=True)
     physical_activity: Mapped[float] = mapped_column(Float, nullable=True)
     overall_mood: Mapped[float] = mapped_column(Float, nullable=True)
+    mood_volatility: Mapped[float] = mapped_column(Float, nullable=True)
     paid_productivity: Mapped[float] = mapped_column(Float, nullable=True)
     personal_productivity: Mapped[float] = mapped_column(Float, nullable=True)
     additional_metrics: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

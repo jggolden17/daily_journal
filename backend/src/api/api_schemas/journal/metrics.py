@@ -44,6 +44,7 @@ class MetricSchema(BaseModel):
     sleep_quality: int | None
     physical_activity: int | None
     overall_mood: int | None
+    mood_volatility: int | None
     paid_productivity: float | None
     personal_productivity: float | None
     additional_metrics: dict | None
@@ -66,6 +67,7 @@ class MetricCreateSchema(BaseModel):
     sleep_quality: Optional[int] = Field(None, ge=1, le=7)
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
+    mood_volatility: Optional[int] = Field(None, ge=1, le=7)
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
@@ -86,6 +88,7 @@ class MetricUpdateSchema(BaseModel):
     sleep_quality: Optional[int] = Field(None, ge=1, le=7)
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
+    mood_volatility: Optional[int] = Field(None, ge=1, le=7)
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
@@ -107,6 +110,7 @@ class MetricPatchSchema(BaseModel):
     sleep_quality: Optional[int] = Field(None, ge=1, le=7)
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
+    mood_volatility: Optional[int] = Field(None, ge=1, le=7)
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
@@ -127,6 +131,7 @@ class MetricUpsertSchema(BaseModel):
     sleep_quality: Optional[int] = Field(None, ge=1, le=7)
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
+    mood_volatility: Optional[int] = Field(None, ge=1, le=7)
     paid_productivity: Optional[float] = None
     personal_productivity: Optional[float] = None
     additional_metrics: Optional[dict] = None
