@@ -49,6 +49,7 @@ class MetricSchema(BaseModel):
     personal_productivity: float | None
     additional_metrics: dict | None
     naps: list[NapSchema] | None = None
+    field_sources: dict[str, str] | None = None
     created_at: dt.datetime
     updated_at: dt.datetime
 

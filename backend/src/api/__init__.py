@@ -35,6 +35,11 @@ COOKIE_SAME_SITE = os.environ.get("COOKIE_SAME_SITE", "lax")
 # encryption config
 ENCRYPTION_KEY = os.environ.get("ENCRYPTION_KEY", "")
 
+# health data (Fitbit via the separate health_data store): read-only URL of its views, and the one user it belongs to.
+# Either empty turns the integration off.
+HEALTH_DATABASE_URL = os.environ.get("HEALTH_DATABASE_URL", "")
+HEALTH_DATA_USER_EMAIL = os.environ.get("HEALTH_DATA_USER_EMAIL", "").strip().lower()
+
 
 def is_local_environment() -> bool:
     """go through diff auth route if in local mode. Using func as may have >1 check"""

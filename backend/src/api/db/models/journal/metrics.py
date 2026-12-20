@@ -30,3 +30,6 @@ class MetricsModel(Base, TimestampMixin):
     personal_productivity: Mapped[float] = mapped_column(Float, nullable=True)
     additional_metrics: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     naps: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
+    # Where each health-fillable field's value came from: {"asleep_by": "google" | "manual", ...}.
+    # No key means the value predates tracking and is treated as the user's own.
+    field_sources: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
