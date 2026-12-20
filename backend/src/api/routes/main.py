@@ -13,6 +13,7 @@ from api.routes.v1.journal import entries, metrics, threads
 from api.routes.v1.reflections import reflections
 from api.routes.v1.ops import backups
 from api.routes.v1.issues import issues
+from api.routes.v1.prompts import prompts
 from api.routes.v1.health import health_data
 from api.utils.logger import log
 from api.middleware.ip_filter import IPFilterMiddleware
@@ -67,6 +68,7 @@ v1_router.include_router(threads.router, tags=["Threads"], include_in_schema=Fal
 v1_router.include_router(reflections.router, tags=["Reflections"], include_in_schema=False)
 v1_router.include_router(backups.router, tags=["Backups"], include_in_schema=False)
 v1_router.include_router(issues.router, tags=["Issues"], include_in_schema=False)
+v1_router.include_router(prompts.router, tags=["Prompts"], include_in_schema=False)
 v1_router.include_router(health_data.router, tags=["Health data"], include_in_schema=False)
 api_router.include_router(v1_router)
 
@@ -80,6 +82,7 @@ latest_router.include_router(threads.router, tags=["Threads"])
 latest_router.include_router(reflections.router, tags=["Reflections"])
 latest_router.include_router(backups.router, tags=["Backups"])
 latest_router.include_router(issues.router, tags=["Issues"])
+latest_router.include_router(prompts.router, tags=["Prompts"])
 latest_router.include_router(health_data.router, tags=["Health data"])
 api_router.include_router(latest_router)
 
