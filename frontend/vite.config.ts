@@ -8,6 +8,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // src/main.tsx registers /sw.js itself
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'robots.txt'],
       manifest: {
         name: 'Daily Journal',
@@ -33,16 +35,15 @@ export default defineConfig({
           }
         ]
       },
-      workbox: {
+      // Our own service worker (src/sw.ts): the same app-shell precache as before, plus Web Push.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: {
         // App shell only. Never cache /api responses: they hold decrypted journal entries, and the only
         // journal data kept on the device is the outbox of unsynced edits (src/sync).
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/health$/, /^\/docs/, /^\/redoc/, /^\/openapi\.json$/],
-        cleanupOutdatedCaches: true,
-        clientsClaim: true,
-        skipWaiting: true,
-      }
+      },
     })
   ],
   // Served from the root of the backend's origin

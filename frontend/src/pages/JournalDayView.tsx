@@ -310,6 +310,14 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
     if (prompt) handlePromptSelected(prompt.text);
   }, [promptParam, promptsLoading, loading, allPrompts, setSearchParams, handlePromptSelected]);
 
+  // Notifications link here as ?checkin=morning|evening to open that check-in.
+  const checkInParam = searchParams.get('checkin');
+  useEffect(() => {
+    if (!checkInParam || loading) return;
+    setSearchParams({}, { replace: true });
+    if (checkInParam === 'morning' || checkInParam === 'evening') setCheckInFlow(checkInParam);
+  }, [checkInParam, loading, setSearchParams]);
+
   // Handle metrics save - handles both normal saves and completion flow saves
   const handleMetricsSave = useCallback(async (updatedMetrics: DailyMetrics) => {
     const saved = await saveMetrics(updatedMetrics);

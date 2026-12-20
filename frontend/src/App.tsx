@@ -14,6 +14,7 @@ import { CalendarPage } from './pages/CalendarPage';
 import { PromptsPage } from './pages/PromptsPage';
 import { LoadingScreen } from './components/loading/TreeLoader';
 import { useAuth } from './hooks/useAuth';
+import { ServiceWorkerNavigation } from './components/layout/ServiceWorkerNavigation';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
@@ -46,6 +47,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <HashRouter>
+      <ServiceWorkerNavigation />
       <Routes>
         <Route
           path="/login"
