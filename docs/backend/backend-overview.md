@@ -111,6 +111,7 @@ The intial ERD for the journal schema is given below (taken from [DBeaver](https
 - **Entries**: Individual journal entries with markdown content
 - **Metrics**: Daily metrics (mood, sleep, etc.) linked to threads
 - **Issues** (`issues.issues`): a per-user issue tracker (title, body, open/closed, `closed_at`). Title and body are encrypted at rest like entry markdown (ADR-003); rows are deleted with their user.
+- **Prompts** (`prompts.prompts`): each user's writing prompts, in three categories (`daily`, `essay`, `evening` for end-of-day questions). Built-ins are seeded per user on first list (`builtin_key` set; they can be edited, starred or hidden, never deleted, and restored to the original); the user's own have no `builtin_key`. Also `position`, `starred`, `hidden`, `use_count`, `last_used_at`. The text is encrypted at rest like entry markdown (ADR-003); rows are deleted with their user.
 
 ## API Structure
 
@@ -125,6 +126,7 @@ The API is versioned and accessible at:
 - **Metrics**: `/api/latest/metrics/`
 - **Threads**: `/api/latest/threads/`
 - **Issues**: `/api/latest/issues/` (`GET ?state=open|closed|all`, `GET /counts`, `GET /{id}`, `POST`, `PATCH /{id}`, `DELETE /{id}` (permanent)). Always scoped to the signed-in user.
+- **Prompts**: `/api/latest/prompts` (`GET` lists all, hidden included, seeding built-ins on first call; `POST` creates an own prompt; `PATCH /{id}` edits text, star, hidden or position; `POST /{id}/use` records a use; `POST /restore-builtins`; `DELETE /{id}` deletes an own prompt, built-ins are hidden instead). Always scoped to the signed-in user.
 
 API documentation is available at `/docs` when the server is running.
 
