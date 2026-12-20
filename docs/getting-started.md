@@ -7,7 +7,7 @@ Guide to setting up for local dev.
 - Docker
 - Python 3.11+
 - [poetry](https://python-poetry.org/) for package mgmt
-- Node.js 18+
+- Node.js 22+ (see `frontend/.nvmrc`)
 
 ## Docker Compose
 

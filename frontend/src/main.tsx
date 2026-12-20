@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import App from './App.tsx'
 import './index.css'
+import { startSync } from './sync'
 
 // Get Google Client ID from environment variable
 // In production, this should be set via environment variable
@@ -12,6 +13,9 @@ const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error('Root element not found!');
 }
+
+// Sync queued offline edits from this and earlier sessions
+startSync();
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>

@@ -66,11 +66,15 @@ class EntryPatchSchema(BaseModel):
     thread_id: Optional[uuid.UUID] = None
     raw_markdown: Optional[str] = None
     written_at: Optional[dt.datetime] = None
+    # optimistic concurrency: reject (409) if the entry's updated_at no longer matches
+    expected_updated_at: dt.datetime | None = None
 
 
-class EncryptedPatchSchema(EntryPatchSchema):
+class EncryptedPatchSchema(BaseModel):
     """Schema for patching entries with encrypted markdown (internal use only)"""
 
+    id: uuid.UUID
+    thread_id: Optional[uuid.UUID] = None
     encrypted_markdown: Optional[str] = None
     written_at: Optional[dt.datetime] = None
 

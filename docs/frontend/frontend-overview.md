@@ -232,7 +232,7 @@ See `package.json` for the complete list of dependencies.
 
 - WYSIWYG markdown editor (TipTap) with automatic markdown conversion
 - Create, edit, and delete entries with auto-save
-- Saves are duplicate-proof: a new entry's id is generated client-side before its first save, the backend treats a repeated create with the same id as a no-op, and `utils/entrySaveQueue.ts` keeps one request per entry in flight, coalescing saves made meanwhile. Unit tests: `npm test` (vitest)
+- Local-first saving that works offline: edits go to an IndexedDB outbox and are synced by `src/sync/` (one request per entry, idempotent creates, conflict-safe updates). The header shows synced / syncing / saved on device / error. See [ADR-005](../ADRs/adr-005-offline-sync.md). Unit tests: `npm test` (vitest)
 - Multiple entries per day with timestamps
 - View entries by date with date navigation
 - Calendar popup for date selection and navigation

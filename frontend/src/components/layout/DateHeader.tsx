@@ -3,14 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { formatDisplayDate, getPreviousDay, getNextDay } from '../../utils/dateFormatting';
 import { CalendarPopup } from '../calendar/CalendarPopup';
 import { SyncIcon } from '../ui/SyncIcon';
+import type { SyncStatus } from '../../sync';
 
 interface DateHeaderProps {
   currentDate: string; // YYYY-MM-DD format
-  isSaving?: boolean;
+  syncStatus?: SyncStatus;
   hasUnsavedChanges?: boolean;
 }
 
-export function DateHeader({ currentDate, isSaving = false, hasUnsavedChanges = false }: DateHeaderProps) {
+export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false }: DateHeaderProps) {
   const navigate = useNavigate();
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const dateButtonRef = useRef<HTMLButtonElement>(null);
@@ -90,7 +91,7 @@ export function DateHeader({ currentDate, isSaving = false, hasUnsavedChanges = 
 
         {/* Sync icon */}
         <div className="ml-auto flex items-center">
-          <SyncIcon isSaving={isSaving} hasUnsavedChanges={hasUnsavedChanges} />
+          <SyncIcon status={syncStatus ?? { state: 'synced', pending: 0 }} hasUnsavedChanges={hasUnsavedChanges} />
         </div>
       </div>
 
