@@ -1,8 +1,8 @@
-// Single nap entry (asleep_at, awoke_at, quality 1-7)
+// Single nap entry (asleep_at, awoke_at, optional quality 1-7)
 export interface Nap {
   asleep_at: string; // ISO datetime
   awoke_at: string; // ISO datetime
-  quality: number;
+  quality: number | null;
 }
 
 // Backend metric schema matching
