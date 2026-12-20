@@ -67,6 +67,20 @@ chmod +x deployment/deploy-frontend.sh
 ```
 4. Ensure the Google OAuth authorised origins/redirect URIs are updated with front end
 
+## Fitbit health data (optional)
+
+The journal reads Fitbit data from the separate health_data store ([ADR-007](../ADRs/adr-007-fitbit-health-data.md)). Off unless both settings are given. Once, on the owner's go-ahead:
+1. Let the journal's runtime SA read the store's read-only URL (secret in the health project; see the header of `setup-health-fill.sh` for the command).
+2. Deploy the backend with it switched on (after `run-migrations.sh`, which adds `journal.metrics.field_sources`):
+```zsh
+HEALTH_DATABASE_SECRET=projects/<health project number>/secrets/health-database-url-readonly \
+HEALTH_DATA_USER_EMAIL=<owner's login email> ./deployment/deploy-backend.sh
+```
+3. Schedule the fill (same two variables): `./deployment/setup-scripts/setup-health-fill.sh`. It runs at 10:00 and 22:00 Europe/London, after health_data's syncs.
+4. One-off history fill: dry run first, then for real (command in the script's header). It only fills empty fields.
+
+Every later `deploy-backend.sh` needs the same two variables, or the integration switches off.
+
 ## Backups
 
 See [backups.md](backups.md) for the backup job, permissions, status view and how to test a restore.
