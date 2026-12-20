@@ -48,6 +48,15 @@ if [[ -z "$key" ]]; then
   key="$(openssl rand -base64 32 | tr '+/' '-_')"
 fi
 
+# Local-only JWT signing key, so auto-login works; kept across reruns so cookies stay valid.
+jwt_key=""
+if [[ -f "$ROOT/.worktree.env" ]]; then
+  jwt_key="$(sed -n 's/^JWT_SECRET_KEY=//p' "$ROOT/.worktree.env")"
+fi
+if [[ -z "$jwt_key" ]]; then
+  jwt_key="$(openssl rand -hex 32)"
+fi
+
 cat > "$ROOT/containerisation/.env" <<EOF
 $MARKER (slot $slot)
 COMPOSE_PROJECT_NAME=$project
@@ -56,6 +65,7 @@ BACKEND_PORT=$backend_port
 FRONTEND_PORT=$frontend_port
 CORS_ORIGINS=http://localhost:$frontend_port
 ENCRYPTION_KEY=$key
+JWT_SECRET_KEY=$jwt_key
 ENVIRONMENT=local
 EOF
 
@@ -68,6 +78,7 @@ DB_PASSWORD=localDbPassword
 DB_NAME=journal_db
 USE_SSL=false
 ENCRYPTION_KEY=$key
+JWT_SECRET_KEY=$jwt_key
 ENVIRONMENT=local
 CORS_ORIGINS=http://localhost:$frontend_port
 TEST_API_PORT=$test_api_port
