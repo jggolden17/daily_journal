@@ -38,10 +38,24 @@ Guide to setting up for local dev.
    - Backend API: http://localhost:8000
         - API docs: http://localhost:8000/docs
 
-5. **Run database migrations** (first time only):
+5. **Run database migrations** (first time only). Alembic isn't in the backend image, so run it from the host against the container's Postgres:
    ```bash
-   docker exec -it daily-journal-backend poetry run alembic upgrade head
+   cd backend
+   DB_HOST=localhost DB_PORT=5432 USE_SSL=false poetry run alembic upgrade head
    ```
+
+## Parallel worktrees
+
+Several git worktrees (e.g. one per feature under `.claude/worktrees/`) can each run their own stack and test suite at once. In each worktree, pick a free slot 1–9:
+
+```bash
+containerisation/worktree-env.sh 3      # frontend :3030, backend :8030, test API :8031, Postgres :5462
+cd containerisation && docker compose up --build -d
+cd ../backend && set -a && source ../.worktree.env && set +a
+poetry run alembic upgrade head && poetry run pytest
+```
+
+Slot N offsets every port by 10×N. The script writes `containerisation/.env` (compose project `daily-journal-sN`, so each slot gets its own containers and database volume) and `.worktree.env` (shell exports for pytest, Alembic and `npm run dev`, with a generated local `ENCRYPTION_KEY`). Both are gitignored, and the script won't overwrite env files it didn't write. With `.worktree.env` sourced, `npm run dev` serves on the slot's frontend port and proxies `/api` to the slot's backend. Tear down with `docker compose down -v`.
 
 ## Local Development
 

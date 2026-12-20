@@ -1,13 +1,14 @@
+# Per-worktree isolation: COMPOSE_PROJECT_NAME and the *_PORT values come from
+# containerisation/.env (see worktree-env.sh). Defaults match a single checkout.
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: daily-journal-db
     environment:
       POSTGRES_USER: ${DB_USER:-localDbUser}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-localDbPassword}
       POSTGRES_DB: ${DB_NAME:-journal_db}
     ports:
-      - "5432:5432"
+      - "${DB_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,14 +25,13 @@ services:
     build:
       context: ../backend
       dockerfile: containerisation/Dockerfile
-    container_name: daily-journal-backend
     environment:
       DB_HOST: ${DB_HOST:-postgres}
       DB_PORT: ${DB_PORT:-5432}
       DB_USER: ${DB_USER:-localDbUser}
       DB_PASSWORD: ${DB_PASSWORD:-localDbPassword}
       DB_NAME: ${DB_NAME:-journal_db}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${FRONTEND_PORT:-3000}}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
@@ -40,7 +40,7 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       ENVIRONMENT: ${ENVIRONMENT:-local}
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ../backend/src:/app/src
     healthcheck:
@@ -54,9 +54,8 @@ services:
     build:
       context: ../frontend
       dockerfile: containerisation/Dockerfile
-    container_name: daily-journal-frontend
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     volumes:
       - ../frontend/src:/app/src
       - ../frontend/index.html:/app/index.html
@@ -67,7 +66,7 @@ services:
       backend:
         condition: service_healthy
     environment:
-      - VITE_API_URL=http://localhost:8000
+      - VITE_API_URL=http://localhost:${BACKEND_PORT:-8000}
       - VITE_API_BACKEND_URL=http://backend:8000
       - VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-}
 

@@ -24,7 +24,7 @@ cd containerisation && docker-compose up --build -d
 ```
 
 This will start:
-- pg database on port 5432 (or `DB_PORT` in a `.env`)
+- pg database on port 5432 (ports are configurable; see `containerisation/worktree-env.sh` for running several worktrees at once)
 - Backend API on port 8000
 - Frontend application on port 3000
 

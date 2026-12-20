@@ -51,6 +51,7 @@ out/
 
 # Environment variables
 .env
+.worktree.env
 .env.local
 .env.development.local
 .env.test.local
@@ -135,3 +136,6 @@ coverage/
 
 # Scratch space
 .working/*
+
+# Local git worktrees for parallel work
+.claude/worktrees/
