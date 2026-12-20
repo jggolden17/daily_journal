@@ -49,19 +49,23 @@ chmod +x deployment/setup-scripts/run-migrations.sh
 
 ## Deploying changes
 
-1. Build & deploy backend (will split this into two steps later)
+1. Run database migrations (before the backend, so new code never sees a missing table; additive migrations only, otherwise plan the order)
+```zsh
+./deployment/setup-scripts/run-migrations.sh
+```
+2. Build & deploy backend (will split this into two steps later)
 ```zsh
 chmod +x deployment/build-backend.sh
 ./deployment/build-backend.sh
 chmod +x deployment/deploy-backend.sh
 ./deployment/deploy-backend.sh
 ```
-2. Build & deploy frontend
+3. Build & deploy frontend
 ```zsh
 chmod +x deployment/deploy-frontend.sh
 ./deployment/deploy-frontend.sh
 ```
-3. Ensure the Google OAuth authorised origins/redirect URIs are updated with front end
+4. Ensure the Google OAuth authorised origins/redirect URIs are updated with front end
 
 ## Backups
 
