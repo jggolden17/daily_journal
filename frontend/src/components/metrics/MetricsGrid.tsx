@@ -74,7 +74,7 @@ function StatusMark({ status, onRetry }: { status: RowSaveStatus | undefined; on
   if (!status) return null;
   if (status.state === 'saving') {
     return (
-      <span className="text-[10px] text-blue-600" title="Saving…" aria-label="Saving">
+      <span className="text-[10px] text-jade-600" title="Saving…" aria-label="Saving">
         saving
       </span>
     );
@@ -172,8 +172,8 @@ const RowView = memo(function RowView({
         const text = cell.getValue() as string;
         const pos = { r: rowIndex, c };
         let cls = 'relative border-b border-r border-gray-200 px-2 py-1 text-sm whitespace-nowrap select-none';
-        cls += readOnly ? ' text-gray-500 bg-gray-50' : fromFitbit ? ' text-teal-700 bg-white' : ' text-gray-900 bg-white';
-        if (selected) cls += ' !bg-blue-50';
+        cls += readOnly ? ' text-gray-500 bg-gray-50' : fromFitbit ? ' text-jade-700 bg-white' : ' text-gray-900 bg-white';
+        if (selected) cls += ' !bg-jade-50';
         if (storedProblem) cls += ' !bg-amber-100';
         if (error) cls += ' !bg-red-100';
         return (
@@ -183,9 +183,9 @@ const RowView = memo(function RowView({
             className={cls}
             style={{
               boxShadow: isEditing
-                ? `inset 0 0 0 2px ${editing?.error ? '#dc2626' : '#2563eb'}`
+                ? `inset 0 0 0 2px ${editing?.error ? '#dc2626' : '#404E3B'}`
                 : focused
-                  ? 'inset 0 0 0 2px #2563eb'
+                  ? 'inset 0 0 0 2px #404E3B'
                   : error
                     ? 'inset 0 0 0 1px #dc2626'
                     : storedProblem
@@ -618,7 +618,7 @@ export function MetricsGrid({ rows, rowStatus, onChange, onRetry }: MetricsGridP
         aria-label="Daily metrics"
         aria-rowcount={rows.length}
         onKeyDown={onGridKeyDown}
-        className="relative max-h-[70vh] overflow-auto rounded-md border border-gray-200 bg-white outline-none focus:ring-2 focus:ring-blue-200"
+        className="relative max-h-[70vh] overflow-auto rounded-md border border-gray-200 bg-white outline-none focus:ring-2 focus:ring-jade-200"
       >
         <table className="border-separate border-spacing-0">
           <thead>

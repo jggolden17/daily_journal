@@ -1,17 +1,22 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { usePrompts } from '../hooks/usePrompts';
 import { EntryBlock } from '../components/editor/EntryBlock';
 import { useTodayEntry, type EntryConflict } from '../hooks/useTodayEntry';
 import { DateHeader } from '../components/layout/DateHeader';
 import { ActionFAB } from '../components/fab/ActionFAB';
 import { MetricsPopup } from '../components/metrics/MetricsPopup';
-import { PromptMenu } from '../components/prompts/PromptMenu';
-import { prompts } from '../data/prompts';
+import { PromptSheet } from '../components/prompts/PromptSheet';
 import { MetricsCompletionPrompt } from '../components/metrics/MetricsCompletionPrompt';
 import { useMetrics } from '../hooks/useMetrics';
-import { FitbitDaySummary } from '../components/health/FitbitDaySummary';
-import { ReflectionPickerModal } from '../components/reflections/ReflectionPickerModal';
-import { getDateRange } from '../utils/dateFormatting';
+import { getDateRange, getPreviousDay } from '../utils/dateFormatting';
+import { LoadingScreen } from '../components/loading/TreeLoader';
+import { TodayShelf, type ShelfSummary } from '../components/today/TodayShelf';
+import { CheckInSheet, type CheckInFlow } from '../components/checkin/CheckInSheet';
+import { useDayStatus } from '../hooks/useDayStatus';
+import { doneInLast, missingDayRatings, sleepKnown, streak } from '../utils/dayStatus';
+import { localDateKey, reflectionPath, useReflectionStatus } from '../utils/reflectionStatus';
+import { checkInKindAt, useSettings } from '../utils/settings';
 import { getDatesWithIncompleteMetrics } from '../utils/metricsHelpers';
 import type { DailyMetrics } from '../types/metrics';
 import { newEntryId } from '../utils/ids';
@@ -49,11 +54,16 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
     onConflict: (conflict) => conflictHandlerRef.current?.(conflict),
   });
   const [notice, setNotice] = useState<string | null>(null);
-  const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics } = useMetrics(targetDate);
+  const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics, refresh: refreshMetrics } = useMetrics(targetDate);
+  const [settings] = useSettings();
+  const isToday = targetDate === localDateKey(new Date());
+  const dayStatus = useDayStatus(targetDate);
+  const reflectionStatus = useReflectionStatus();
+  const [isShelfOpen, setIsShelfOpen] = useState(false);
+  const [checkInFlow, setCheckInFlow] = useState<CheckInFlow | null>(null);
   
   const [isMetricsPopupOpen, setIsMetricsPopupOpen] = useState(false);
-  const [isPromptMenuOpen, setIsPromptMenuOpen] = useState(false);
-  const [isReflectionPickerOpen, setIsReflectionPickerOpen] = useState(false);
+  const [isPromptSheetOpen, setIsPromptSheetOpen] = useState(false);
   const typingEditorsRef = useRef<Set<string>>(new Set());
   const [isTyping, setIsTyping] = useState(false);
   
@@ -281,13 +291,24 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
       const content = `### Prompt:\n\n> ${promptText}\n\n### Entry\n\n`;
       try {
         await createEntry(content);
-        setIsPromptMenuOpen(false);
+        setIsPromptSheetOpen(false);
       } catch (error) {
         console.error('Failed to create prompt entry:', error);
       }
     },
     [createEntry]
   );
+
+  // "Write about this" on the prompts page lands here as ?prompt=<id> (use is already recorded there).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { prompts: allPrompts, loading: promptsLoading } = usePrompts();
+  const promptParam = searchParams.get('prompt');
+  useEffect(() => {
+    if (!promptParam || promptsLoading || loading) return;
+    const prompt = allPrompts.find((p) => p.id === promptParam);
+    setSearchParams({}, { replace: true });
+    if (prompt) handlePromptSelected(prompt.text);
+  }, [promptParam, promptsLoading, loading, allPrompts, setSearchParams, handlePromptSelected]);
 
   // Handle metrics save - handles both normal saves and completion flow saves
   const handleMetricsSave = useCallback(async (updatedMetrics: DailyMetrics) => {
@@ -313,12 +334,49 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   }, [saveMetrics, pendingIncompleteDates, targetDate]);
 
   if (loading) {
-    return (
-      <div className={fullScreen ? 'fixed inset-0 flex items-center justify-center bg-white' : 'flex items-center justify-center'}>
-        <div className="text-gray-500">{loadingMessage}</div>
-      </div>
-    );
+    return <LoadingScreen fullScreen={fullScreen} note={loadingMessage} />;
   }
+
+  const now = new Date();
+  const timeKind = checkInKindAt(now, settings);
+  const fabCheckIn: CheckInFlow = now.getHours() < settings.morningUntilHour ? 'morning' : 'evening';
+  const ratingOpts = { skipPaidAtWeekends: settings.skipPaidAtWeekends };
+  const yesterdayMissing = missingDayRatings(dayStatus.yesterdayMetrics, getPreviousDay(targetDate), ratingOpts);
+  const todayMissing = missingDayRatings(metrics, targetDate, ratingOpts);
+  const sleepQualityMissing = metrics?.sleep_quality == null;
+  const shelfSummary: ShelfSummary = {
+    kind: timeKind,
+    toDo:
+      timeKind === 'morning'
+        ? Number(sleepQualityMissing) + yesterdayMissing.length
+        : timeKind === 'evening'
+          ? todayMissing.length
+          : Number(sleepQualityMissing) + todayMissing.length,
+    sleepDone: sleepKnown(metrics),
+    ratingsDone: !sleepQualityMissing && todayMissing.length === 0,
+    writtenDone: entries.length > 0,
+    writtenStreak: streak(dayStatus.calendar, 'written', targetDate),
+    writtenOf7: doneInLast(dayStatus.calendar, 'written', targetDate, 7),
+    ratingsOf7: doneInLast(dayStatus.calendar, 'ratings', targetDate, 7),
+    weekly: reflectionStatus.weekly,
+    monthly: reflectionStatus.monthly,
+  };
+  // The chevron is tinted when yesterday still has empty ratings, or the morning is over and last night isn't rated.
+  const shelfAttention =
+    !dayStatus.loading && !metricsLoading && (yesterdayMissing.length > 0 || (timeKind !== 'morning' && sleepQualityMissing));
+
+  const openCheckIn = (flow: CheckInFlow | 'day') => {
+    if (flow === 'day') setIsMetricsPopupOpen(true);
+    else setCheckInFlow(flow);
+  };
+  const openReflection = () => {
+    const due = [reflectionStatus.weekly, reflectionStatus.monthly].find((r) => r && !r.written);
+    navigate(due ? reflectionPath(due) : '/reflections');
+  };
+  const handleCheckInSaved = () => {
+    refreshMetrics();
+    dayStatus.refresh();
+  };
 
   const containerClass = fullScreen ? 'fixed inset-0 bg-white' : 'min-h-screen bg-white';
   const innerClass = fullScreen
@@ -328,8 +386,13 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   return (
     <div className={containerClass}>
       <div className={innerClass}>
-        <DateHeader currentDate={targetDate} syncStatus={syncStatus} hasUnsavedChanges={hasUnsavedChanges} />
-        <FitbitDaySummary date={targetDate} />
+        <DateHeader
+          currentDate={targetDate}
+          syncStatus={syncStatus}
+          hasUnsavedChanges={hasUnsavedChanges}
+          shelf={isToday ? { open: isShelfOpen, onToggle: () => setIsShelfOpen((o) => !o), attention: shelfAttention } : undefined}
+        />
+        {isToday && isShelfOpen && <TodayShelf summary={shelfSummary} onCheckIn={() => openCheckIn(timeKind)} />}
         {otherEntries.map((entry, index) => (
           <EntryBlock
             key={entry.id}
@@ -364,9 +427,11 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
       {/* Action FAB - Hide when typing */}
       {!(isTyping) && (
         <ActionFAB
+          checkIn={fabCheckIn}
           onOpenMetrics={() => setIsMetricsPopupOpen(true)}
-          onOpenPrompt={() => setIsPromptMenuOpen(true)}
-          onOpenReflection={() => setIsReflectionPickerOpen(true)}
+          onOpenCheckIn={() => openCheckIn(fabCheckIn)}
+          onOpenPrompt={() => setIsPromptSheetOpen(true)}
+          onOpenReflection={openReflection}
         />
       )}
       
@@ -392,22 +457,29 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
       />
 
       {/* Prompt Menu */}
-      <PromptMenu
-        isOpen={isPromptMenuOpen}
-        onClose={() => setIsPromptMenuOpen(false)}
-        onPromptSelected={handlePromptSelected}
-        prompts={prompts}
+      <PromptSheet
+        isOpen={isPromptSheetOpen}
+        onClose={() => setIsPromptSheetOpen(false)}
+        onWrite={(prompt) => handlePromptSelected(prompt.text)}
+      />
+
+      <CheckInSheet
+        flow={checkInFlow ?? 'morning'}
+        date={targetDate}
+        isOpen={checkInFlow !== null}
+        onClose={() => setCheckInFlow(null)}
+        createEntry={createEntry}
+        onSaved={handleCheckInSaved}
+        onOpenMetrics={() => {
+          setCheckInFlow(null);
+          setIsMetricsPopupOpen(true);
+        }}
+        weekly={reflectionStatus.weekly}
+        monthly={reflectionStatus.monthly}
       />
 
       <Toast message={notice ?? ''} show={notice !== null} onHide={() => setNotice(null)} duration={5000} />
 
-      <ReflectionPickerModal
-        isOpen={isReflectionPickerOpen}
-        onClose={() => setIsReflectionPickerOpen(false)}
-        onSelect={(type, startDate, endDate) => {
-          navigate(`/reflections/view?type=${type}&start=${startDate}&end=${endDate}`);
-        }}
-      />
     </div>
   );
 }

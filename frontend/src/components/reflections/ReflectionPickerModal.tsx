@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReflectionAvailability } from '../../hooks/useReflections';
+import { CloseIcon } from '../ui/icons';
 import type { ReflectionType } from '../../types/reflections';
 import {
   formatMonthLabel,
@@ -136,30 +137,30 @@ export function ReflectionPickerModal({ isOpen, onClose, onSelect }: ReflectionP
       <div className="fixed inset-0 bg-black bg-opacity-25 z-40" />
       <div
         ref={popupRef}
-        className="fixed z-50 bg-white rounded-lg shadow-lg w-full max-w-md p-6 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        className="fixed z-50 bg-white rounded-xl shadow-lg w-[calc(100%-2rem)] max-w-md p-5 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
       >
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-lg font-semibold text-gray-900">Add reflection</h2>
+          <h2 className="text-lg font-semibold text-gray-900">Other period</h2>
           <button
             type="button"
             onClick={onClose}
             className="text-gray-500 hover:text-gray-700"
             aria-label="Close"
           >
-            ✕
+            <CloseIcon className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex gap-2 mb-5">
+        <div className="flex gap-1 p-1 mb-5 bg-mist/60 rounded-lg" role="tablist">
           {(['weekly', 'monthly'] as const).map((type) => (
             <button
               key={type}
               type="button"
               onClick={() => setReflectionType(type)}
-              className={`flex-1 py-2 rounded-md text-sm font-medium transition-colors ${
-                reflectionType === type
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              role="tab"
+              aria-selected={reflectionType === type}
+              className={`flex-1 py-1.5 rounded-md text-sm transition-colors ${
+                reflectionType === type ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
               }`}
             >
               {type === 'weekly' ? 'Weekly' : 'Monthly'}
@@ -171,7 +172,7 @@ export function ReflectionPickerModal({ isOpen, onClose, onSelect }: ReflectionP
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Year</label>
             <select
-              className="w-full border border-gray-300 rounded-md px-3 py-2"
+              className="w-full min-h-[40px] border border-gray-300 rounded-md px-3 py-2 bg-white"
               value={year}
               onChange={(e) => setYear(Number(e.target.value))}
             >
@@ -186,7 +187,7 @@ export function ReflectionPickerModal({ isOpen, onClose, onSelect }: ReflectionP
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Month</label>
             <select
-              className="w-full border border-gray-300 rounded-md px-3 py-2"
+              className="w-full min-h-[40px] border border-gray-300 rounded-md px-3 py-2 bg-white"
               value={monthIndex}
               onChange={(e) => setMonthIndex(Number(e.target.value))}
             >
@@ -202,7 +203,7 @@ export function ReflectionPickerModal({ isOpen, onClose, onSelect }: ReflectionP
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Week</label>
               <select
-                className="w-full border border-gray-300 rounded-md px-3 py-2"
+                className="w-full min-h-[40px] border border-gray-300 rounded-md px-3 py-2 bg-white"
                 value={weekIndex}
                 onChange={(e) => setWeekIndex(Number(e.target.value))}
               >
@@ -218,7 +219,7 @@ export function ReflectionPickerModal({ isOpen, onClose, onSelect }: ReflectionP
 
         <button
           type="button"
-          className="mt-6 w-full py-2 rounded-md bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
+          className="mt-6 w-full min-h-[44px] rounded-lg bg-jade-600 text-white font-medium hover:bg-jade-700 transition-colors"
           onClick={() => {
             if (!selectedPeriod) {
               return;
@@ -227,7 +228,7 @@ export function ReflectionPickerModal({ isOpen, onClose, onSelect }: ReflectionP
             onClose();
           }}
         >
-          {hasExisting ? 'Edit reflection' : 'Create reflection'}
+          {hasExisting ? 'Open' : 'Write'}
         </button>
       </div>
     </>

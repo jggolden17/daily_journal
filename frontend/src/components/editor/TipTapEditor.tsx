@@ -105,7 +105,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(({
       Link.configure({
         openOnClick: false,
         HTMLAttributes: {
-          class: 'text-blue-600 underline',
+          class: 'text-jade-600 underline',
         },
       }),
       Placeholder.configure({
@@ -386,7 +386,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(({
     ? 'h-full overflow-auto'
     : noBorder
     ? 'w-full'
-    : 'h-full border border-gray-300 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-transparent';
+    : 'h-full border border-gray-300 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-jade-500 focus-within:border-transparent';
 
   return (
     <div className={containerClasses}>

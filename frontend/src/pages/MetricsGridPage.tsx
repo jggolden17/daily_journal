@@ -1,3 +1,4 @@
+import { MenuButton } from '../components/layout/NavDrawer';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DateRangeSelector } from '../components/metrics/DateRangeSelector';
@@ -135,10 +136,11 @@ export function MetricsGridPage() {
   const saving = Object.values(rowStatus).filter((s) => s?.state === 'saving').length;
 
   return (
-    <div className="px-2 sm:px-4 pt-16 pb-8 bg-white min-h-screen">
+    <div className="px-2 sm:px-4 pt-5 pb-8 bg-white min-h-screen">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-baseline gap-3">
-          <h1 className="text-xl font-bold text-gray-900">Edit metrics</h1>
+        <div className="flex items-center gap-2">
+          <MenuButton />
+          <h1 className="text-xl font-semibold text-gray-900">Edit metrics</h1>
           <Link to="/metrics" className="text-sm text-gray-600 hover:underline">
             Back to Metrics
           </Link>
@@ -151,7 +153,7 @@ export function MetricsGridPage() {
       </div>
 
       <div className="mb-2 flex flex-wrap items-center gap-3 text-sm" aria-live="polite">
-        {saving > 0 && <span className="text-blue-700">Saving {saving} day{saving === 1 ? '' : 's'}…</span>}
+        {saving > 0 && <span className="text-jade-700">Saving {saving} day{saving === 1 ? '' : 's'}…</span>}
         {failed.length > 0 && (
           <span className="text-red-700">
             {failed.length} day{failed.length === 1 ? '' : 's'} not saved.{' '}

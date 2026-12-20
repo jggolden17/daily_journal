@@ -131,7 +131,7 @@ export function JournalEntryCard({ entry, onUpdate, onDelete, saving = false }: 
                     e.stopPropagation();
                     setIsEditing(true);
                   }}
-                  className="px-3 py-1 text-sm text-blue-600 hover:text-blue-800 border border-blue-600 rounded hover:bg-blue-50"
+                  className="px-3 py-1 text-sm text-jade-600 hover:text-jade-800 border border-jade-600 rounded hover:bg-jade-50"
                 >
                   Edit
                 </button>
@@ -181,7 +181,7 @@ export function JournalEntryCard({ entry, onUpdate, onDelete, saving = false }: 
                             e.stopPropagation();
                             setIsEditingTimestamp(true);
                           }}
-                          className="ml-2 text-xs text-blue-600 hover:text-blue-800 underline"
+                          className="ml-2 text-xs text-jade-600 hover:text-jade-800 underline"
                         >
                           Edit
                         </button>
@@ -199,7 +199,7 @@ export function JournalEntryCard({ entry, onUpdate, onDelete, saving = false }: 
                   {saving && <span className="text-sm text-gray-500">Saving...</span>}
                   <button
                     onClick={handleSave}
-                    className="px-4 py-2 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                    className="px-4 py-2 text-sm bg-jade-600 text-white rounded-md hover:bg-jade-700"
                   >
                     Save
                   </button>

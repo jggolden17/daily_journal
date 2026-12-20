@@ -65,7 +65,7 @@ export function LoginPage() {
           <div className="mt-6 flex justify-center">
             {loading ? (
               <div className="text-center">
-                <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-jade-600"></div>
                 <p className="mt-2 text-sm text-gray-600">Signing in...</p>
               </div>
             ) : (
@@ -81,7 +81,7 @@ export function LoginPage() {
           <div className="mt-6 text-center">
             {authLoading ? (
               <div>
-                <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-jade-600"></div>
                 <p className="mt-2 text-sm text-gray-600">Auto-logging in with mock user...</p>
               </div>
             ) : user ? (
@@ -107,7 +107,7 @@ export function LoginPage() {
                     }
                   }}
                   disabled={loading}
-                  className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                  className="px-4 py-2 bg-jade-600 text-white rounded hover:bg-jade-700 disabled:opacity-50"
                 >
                   {loading ? 'Logging in...' : 'Retry Auto-Login'}
                 </button>

@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { authApi } from "../api/auth";
+import { apiClient } from "../api/client";
+import { journalApi } from "../api/journal";
+import { metricsApi } from "../api/metrics";
 import { reflectionsApi } from "../api/reflections";
+import type { DailyMetrics, MetricsSummary } from "../types/metrics";
 import type {
   ReflectionAvailability,
+  ReflectionAvailabilityPeriod,
   ReflectionEntry,
   ReflectionMetrics,
   ReflectionNavigation,
   ReflectionType,
 } from "../types/reflections";
+import { extractCarryForward, firstLine } from "../utils/reflectionContent";
+import { addDays, getMonthStartEnd } from "../utils/reflectionDates";
+import type { WrittenReflection } from "../utils/reflectionTimeline";
 
 export function useReflectionAvailability(
   type: ReflectionType,
@@ -199,4 +208,238 @@ export function useReflectionNavigation(
     }),
     [navigation, loading, loadNavigation],
   );
+}
+
+interface ListResponse<T> {
+  data: T[];
+}
+
+interface ReflectionListRow {
+  user_id: string;
+  start_date: string;
+  end_date: string;
+  raw_markdown: string | null;
+}
+
+interface ReflectionMetricRow {
+  user_id: string;
+  start_date: string;
+  satisfaction: number | null;
+}
+
+// The list endpoints are paginated; one large page holds every reflection a person will write.
+const LIST_QUERY = "current_page=1&page_size=10000&sort_by=start_date&sort_direction=desc";
+
+async function fetchWritten(type: ReflectionType, userId: string): Promise<WrittenReflection[]> {
+  const [reflections, metrics] = await Promise.all([
+    apiClient.get<ListResponse<ReflectionListRow>>(`/latest/reflections/${type}?${LIST_QUERY}`),
+    apiClient.get<ListResponse<ReflectionMetricRow>>(`/latest/reflections/${type}/metrics?${LIST_QUERY}`),
+  ]);
+  const satisfaction = new Map(
+    metrics.data.filter((m) => m.user_id === userId).map((m) => [m.start_date, m.satisfaction ?? null]),
+  );
+  return reflections.data
+    .filter((r) => r.user_id === userId)
+    .map((r) => ({
+      type,
+      startDate: r.start_date,
+      endDate: r.end_date,
+      content: r.raw_markdown ?? "",
+      satisfaction: satisfaction.get(r.start_date) ?? null,
+    }));
+}
+
+async function fetchWeeklySatisfaction(userId: string): Promise<Map<string, number | null>> {
+  const metrics = await apiClient.get<ListResponse<ReflectionMetricRow>>(
+    `/latest/reflections/weekly/metrics?${LIST_QUERY}`,
+  );
+  return new Map(
+    metrics.data.filter((m) => m.user_id === userId).map((m) => [m.start_date, m.satisfaction ?? null]),
+  );
+}
+
+export interface AllReflections {
+  written: WrittenReflection[];
+  /** Weekly satisfaction by week start, including weeks rated but not written. */
+  weeklySatisfaction: Map<string, number | null>;
+  loading: boolean;
+  error: boolean;
+}
+
+/** Every written reflection of both types, with its satisfaction. */
+export function useAllReflections(): AllReflections {
+  const [state, setState] = useState<AllReflections>({
+    written: [],
+    weeklySatisfaction: new Map(),
+    loading: true,
+    error: false,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const user = await authApi.getMe();
+        if (!user?.id) throw new Error("Not signed in");
+        const [weekly, monthly, weeklySatisfaction] = await Promise.all([
+          fetchWritten("weekly", user.id),
+          fetchWritten("monthly", user.id),
+          fetchWeeklySatisfaction(user.id),
+        ]);
+        if (!cancelled) {
+          setState({ written: [...weekly, ...monthly], weeklySatisfaction, loading: false, error: false });
+        }
+      } catch (error) {
+        console.error("Failed to load reflections:", error);
+        if (!cancelled) setState((prev) => ({ ...prev, loading: false, error: true }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return state;
+}
+
+/** The carry-forward text of a reflection (the previous one, for the review step), or null. */
+export function useCarryForwardFrom(
+  type: ReflectionType,
+  period: ReflectionAvailabilityPeriod | null | undefined,
+) {
+  const [carryForward, setCarryForward] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const startDate = period?.startDate;
+  const endDate = period?.endDate;
+
+  useEffect(() => {
+    if (!startDate || !endDate) {
+      setCarryForward(null);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    reflectionsApi
+      .getReflection(type, startDate, endDate)
+      .then((r) => !cancelled && setCarryForward(r ? extractCarryForward(r.content) : null))
+      .catch((error) => {
+        console.warn("Previous reflection unavailable:", error);
+        if (!cancelled) setCarryForward(null);
+      })
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [type, startDate, endDate]);
+
+  return { carryForward, loading };
+}
+
+export interface ReviewDay {
+  date: string;
+  mood: number | null;
+  firstLine: string;
+}
+
+export interface ReviewWeek {
+  startDate: string;
+  endDate: string;
+  firstLine: string;
+  satisfaction: number | null;
+  written: boolean;
+}
+
+export interface PeriodReview {
+  current: MetricsSummary["averages"];
+  previous: MetricsSummary["averages"];
+  /** Weekly view: one row per day. */
+  days: ReviewDay[];
+  /** Monthly view: the weeks that start in the month. */
+  weeks: ReviewWeek[];
+  loading: boolean;
+}
+
+function previousPeriod(type: ReflectionType, startDate: string): { start: string; end: string } {
+  if (type === "weekly") return { start: addDays(startDate, -7), end: addDays(startDate, -1) };
+  const [y, m] = startDate.split("-").map(Number);
+  return getMonthStartEnd(m === 1 ? y - 1 : y, m === 1 ? 11 : m - 2);
+}
+
+async function firstEntryLine(date: string): Promise<string> {
+  const entries = await journalApi.getByDate(date);
+  const first = [...entries].sort((a, b) => (a.writtenAt < b.writtenAt ? -1 : 1))[0];
+  return first ? firstLine(first.content) : "";
+}
+
+async function weeksOfMonth(startDate: string, endDate: string): Promise<ReviewWeek[]> {
+  const user = await authApi.getMe();
+  if (!user?.id) return [];
+  const written = await fetchWritten("weekly", user.id);
+  const byStart = new Map(written.map((w) => [w.startDate, w]));
+  const weeks: ReviewWeek[] = [];
+  let monday = startDate;
+  while (new Date(`${monday}T12:00:00`).getDay() !== 1) monday = addDays(monday, 1);
+  for (; monday <= endDate; monday = addDays(monday, 7)) {
+    const w = byStart.get(monday);
+    weeks.push({
+      startDate: monday,
+      endDate: addDays(monday, 6),
+      firstLine: w ? firstLine(w.content) : "",
+      satisfaction: w?.satisfaction ?? null,
+      written: Boolean(w),
+    });
+  }
+  return weeks;
+}
+
+/** What the review column shows: averages against the previous period, and days or weeks. */
+export function usePeriodReview(type: ReflectionType, startDate: string, endDate: string): PeriodReview {
+  const [review, setReview] = useState<PeriodReview>({
+    current: {},
+    previous: {},
+    days: [],
+    weeks: [],
+    loading: true,
+  });
+
+  useEffect(() => {
+    if (!startDate || !endDate) return;
+    let cancelled = false;
+    setReview((prev) => ({ ...prev, loading: true }));
+    const prev = previousPeriod(type, startDate);
+    (async () => {
+      const [current, previous] = await Promise.all([
+        metricsApi.getSummary(startDate, endDate).catch(() => null),
+        metricsApi.getSummary(prev.start, prev.end).catch(() => null),
+      ]);
+      const moodByDate = new Map<string, DailyMetrics>((current?.data ?? []).map((d) => [d.date, d]));
+      let days: ReviewDay[] = [];
+      let weeks: ReviewWeek[] = [];
+      if (type === "weekly") {
+        const dates = Array.from({ length: 7 }, (_, i) => addDays(startDate, i));
+        const lines = await Promise.all(dates.map((d) => firstEntryLine(d).catch(() => "")));
+        days = dates.map((date, i) => ({
+          date,
+          mood: moodByDate.get(date)?.overall_mood ?? null,
+          firstLine: lines[i],
+        }));
+      } else {
+        weeks = await weeksOfMonth(startDate, endDate).catch(() => []);
+      }
+      if (!cancelled) {
+        setReview({
+          current: current?.averages ?? {},
+          previous: previous?.averages ?? {},
+          days,
+          weeks,
+          loading: false,
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [type, startDate, endDate]);
+
+  return review;
 }

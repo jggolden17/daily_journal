@@ -119,7 +119,7 @@ export function TimeInput12h({
           onClick={() => handlePeriodChange("AM")}
           className={`px-2 py-2 text-sm font-medium transition-colors ${
             period === "AM"
-              ? "bg-blue-600 text-white"
+              ? "bg-jade-600 text-white"
               : "bg-white text-gray-700 hover:bg-gray-50"
           }`}
           aria-pressed={period === "AM"}
@@ -131,7 +131,7 @@ export function TimeInput12h({
           onClick={() => handlePeriodChange("PM")}
           className={`px-2 py-2 text-sm font-medium transition-colors border-l border-gray-300 ${
             period === "PM"
-              ? "bg-blue-600 text-white"
+              ? "bg-jade-600 text-white"
               : "bg-white text-gray-700 hover:bg-gray-50"
           }`}
           aria-pressed={period === "PM"}

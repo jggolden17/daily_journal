@@ -66,7 +66,7 @@ interface TimeFieldProps {
 function FitbitTag() {
   return (
     <span
-      className="ml-2 rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-700"
+      className="ml-2 rounded bg-jade-50 px-1.5 py-0.5 text-[11px] font-medium text-jade-700"
       title="Filled from Fitbit. Type a different time to replace it."
     >
       Fitbit
@@ -401,6 +401,7 @@ export function MetricsPopup({
                     onChange={setSleepQuality}
                     onClear={() => setSleepQuality(null)}
                     label="Subjective Sleep Quality"
+                    info="sleep_quality"
                   />
 
                   {/* Naps */}
@@ -423,7 +424,7 @@ export function MetricsPopup({
                             },
                           ])
                         }
-                        className="min-h-[36px] px-3 text-sm text-blue-600 hover:text-blue-800"
+                        className="min-h-[36px] px-3 text-sm text-jade-600 hover:text-jade-800"
                       >
                         Add nap
                       </button>
@@ -515,6 +516,7 @@ export function MetricsPopup({
                     onChange={setPaidProductivity}
                     onClear={() => setPaidProductivity(null)}
                     label="Paid"
+                    info="paid_productivity"
                   />
 
                   <MetricsSlider
@@ -522,6 +524,7 @@ export function MetricsPopup({
                     onChange={setPersonalProductivity}
                     onClear={() => setPersonalProductivity(null)}
                     label="Personal"
+                    info="personal_productivity"
                   />
                 </div>
               )}
@@ -534,6 +537,7 @@ export function MetricsPopup({
                     onChange={setPhysicalActivity}
                     onClear={() => setPhysicalActivity(null)}
                     label="Physical Activity"
+                    info="physical_activity"
                   />
 
                   <MetricsSlider
@@ -541,6 +545,7 @@ export function MetricsPopup({
                     onChange={setOverallMood}
                     onClear={() => setOverallMood(null)}
                     label="Overall Mood"
+                    info="overall_mood"
                   />
 
                   <MetricsSlider
@@ -548,6 +553,7 @@ export function MetricsPopup({
                     onChange={setMoodVolatility}
                     onClear={() => setMoodVolatility(null)}
                     label="Mood Volatility"
+                    info="mood_volatility"
                   />
                 </div>
               )}
@@ -573,7 +579,7 @@ export function MetricsPopup({
                 <button
                   onClick={handleSave}
                   disabled={saving}
-                  className="flex-1 min-h-[44px] px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 min-h-[44px] px-4 bg-jade-600 text-white rounded-md hover:bg-jade-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   type="button"
                 >
                   {saving ? "Saving..." : "Save"}
@@ -581,7 +587,7 @@ export function MetricsPopup({
                 {currentPage < 3 && (
                   <button
                     onClick={handleNext}
-                    className="flex-1 min-h-[44px] px-4 border border-blue-600 text-blue-700 rounded-md hover:bg-blue-50 transition-colors"
+                    className="flex-1 min-h-[44px] px-4 border border-jade-600 text-jade-700 rounded-md hover:bg-jade-50 transition-colors"
                     type="button"
                   >
                     Next

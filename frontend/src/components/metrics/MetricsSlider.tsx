@@ -1,4 +1,7 @@
 import { getColorForValue } from './ColoredScaleSelect';
+import { scaleTextColour } from '../../theme';
+import { MetricInfoButton } from './MetricInfoButton';
+import type { RatingKey } from '../../utils/metricInfo';
 
 interface MetricsSliderProps {
   value: number | null | undefined;
@@ -6,9 +9,11 @@ interface MetricsSliderProps {
   label: string;
   /** When given, shows a Clear button while a value is set. */
   onClear?: () => void;
+  /** Shows an (i) button explaining the numbers. */
+  info?: RatingKey;
 }
 
-export function MetricsSlider({ value, onChange, label, onClear }: MetricsSliderProps) {
+export function MetricsSlider({ value, onChange, label, onClear, info }: MetricsSliderProps) {
   const displayValue = value ?? 1;
   // Grey when empty, so an unset metric doesn't look like a 1.
   const color = value == null ? '#9ca3af' : getColorForValue(displayValue);
@@ -16,9 +21,10 @@ export function MetricsSlider({ value, onChange, label, onClear }: MetricsSlider
   return (
     <div className="w-full">
       <div className="flex items-center justify-between mb-2">
-        <label className="block text-sm font-medium text-gray-700">
-          {label}
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label className="block text-sm font-medium text-gray-700">{label}</label>
+          {info && <MetricInfoButton metric={info} />}
+        </div>
         <div className="flex items-center gap-2">
           {onClear && value != null && (
             <button
@@ -31,8 +37,8 @@ export function MetricsSlider({ value, onChange, label, onClear }: MetricsSlider
             </button>
           )}
           <div
-            className="px-3 py-1 rounded-md text-sm font-semibold text-white transition-colors"
-            style={{ backgroundColor: color }}
+            className="px-3 py-1 rounded-md text-sm font-semibold transition-colors"
+            style={{ backgroundColor: color, color: value == null ? '#ffffff' : scaleTextColour(displayValue) }}
           >
             {value ?? '--'}
           </div>

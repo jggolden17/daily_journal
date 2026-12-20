@@ -3,19 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#3b82f6" />
+    <meta name="theme-color" content="#404E3B" />
+    <link rel="stylesheet" href="/src/components/loading/treeLoader.css" />
+    <style>
+      #boot-loader { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #fff; animation: boot-in 0s 0.3s both; }
+      @keyframes boot-in { from { visibility: hidden; } to { visibility: visible; } }
+    </style>
     <meta name="description" content="Personal daily journal app" />
     <title>Daily Journal</title>
-    <style>
-      /* Shown from the cached shell until React mounts (e.g. while Cloud Run cold-starts) */
-      .boot-loader { display: flex; min-height: 100vh; align-items: center; justify-content: center; background: #fff; }
-      .boot-loader-ring { width: 2rem; height: 2rem; border-radius: 9999px; border: 2px solid #dbeafe; border-bottom-color: #2563eb; animation: boot-loader-spin 1s linear infinite; }
-      @keyframes boot-loader-spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .boot-loader-ring { animation: none; border-color: #2563eb; opacity: 0.6; } }
-    </style>
   </head>
   <body>
-    <div id="root"><div class="boot-loader" role="status" aria-label="Loading"><div class="boot-loader-ring"></div></div></div>
+    <div id="root">
+    <!-- Shown from the cached shell until React mounts (slow networks, Cloud Run cold starts). Same drawing as components/loading/TreeLoader.tsx: keep in step. -->
+    <div id="boot-loader" role="status" aria-label="Opening your journal">
+      <svg class="tree-loader" width="132" height="132" viewBox="0 0 120 120" aria-hidden="true">
+        <line class="ground" x1="34" y1="104" x2="86" y2="104" />
+        <g class="canopy">
+          <path class="ln trunk" pathLength="1" d="M60 104 C60 92 61 80 60 62" />
+          <path class="ln br" pathLength="1" d="M60 84 C54 80 48 74 44 66" />
+          <path class="ln br" pathLength="1" d="M60 76 C67 72 73 66 77 58" />
+          <path class="ln br" pathLength="1" d="M60 64 C56 56 54 50 52 42" />
+          <path class="ln br" pathLength="1" d="M60 64 C65 57 68 50 70 43" />
+          <g transform="rotate(-32 44 64)"><ellipse class="leaf" cx="44" cy="64" rx="4.2" ry="2.4" fill="#7B9669" style="--dx:-6px;--dy:38px;--r:140deg;animation-delay:0s" /></g>
+          <g transform="rotate(-40 40 70)"><ellipse class="leaf" cx="40" cy="70" rx="4.2" ry="2.4" fill="#BAC8B1" style="--dx:-14px;--dy:32px;--r:-90deg;animation-delay:0.15s" /></g>
+          <g transform="rotate(34 77 56)"><ellipse class="leaf" cx="77" cy="56" rx="4.2" ry="2.4" fill="#BAC8B1" style="--dx:10px;--dy:44px;--r:160deg;animation-delay:0.3s" /></g>
+          <g transform="rotate(44 82 62)"><ellipse class="leaf" cx="82" cy="62" rx="4.2" ry="2.4" fill="#7B9669" style="--dx:16px;--dy:36px;--r:-120deg;animation-delay:0.1s" /></g>
+          <g transform="rotate(-16 52 40)"><ellipse class="leaf" cx="52" cy="40" rx="4.2" ry="2.4" fill="#7B9669" style="--dx:-10px;--dy:60px;--r:110deg;animation-delay:0.25s" /></g>
+          <g transform="rotate(-26 47 46)"><ellipse class="leaf" cx="47" cy="46" rx="4.2" ry="2.4" fill="#BAC8B1" style="--dx:-18px;--dy:54px;--r:-150deg;animation-delay:0.4s" /></g>
+          <g transform="rotate(20 70 41)"><ellipse class="leaf" cx="70" cy="41" rx="4.2" ry="2.4" fill="#BAC8B1" style="--dx:8px;--dy:62px;--r:130deg;animation-delay:0.2s" /></g>
+          <g transform="rotate(28 74 47)"><ellipse class="leaf" cx="74" cy="47" rx="4.2" ry="2.4" fill="#7B9669" style="--dx:18px;--dy:52px;--r:-100deg;animation-delay:0.35s" /></g>
+        </g>
+        <ellipse class="hero" cx="66" cy="58" rx="4.2" ry="2.4" style="--hx:-6px;--hy:44px" />
+        <ellipse class="seed" cx="60" cy="102" rx="4.2" ry="2.4" />
+      </svg>
+    </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -13,7 +13,7 @@ export default defineConfig({
         name: 'Daily Journal',
         short_name: 'Journal',
         description: 'Personal daily journal app',
-        theme_color: '#3b82f6',
+        theme_color: '#404E3B',
         icons: [
           {
             src: 'pwa-192x192.png',
