@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { DateRangeSelector } from '../components/metrics/DateRangeSelector';
 import { MetricsGrid, type GridRow } from '../components/metrics/MetricsGrid';
 import { metricsApi } from '../api/metrics';
@@ -136,7 +137,12 @@ export function MetricsGridPage() {
   return (
     <div className="px-2 sm:px-4 pt-16 pb-8 bg-white min-h-screen">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold text-gray-900">Edit metrics</h1>
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-xl font-bold text-gray-900">Edit metrics</h1>
+          <Link to="/metrics" className="text-sm text-gray-600 hover:underline">
+            Back to Metrics
+          </Link>
+        </div>
         <DateRangeSelector
           dateRange={dateRange}
           onChange={(from, to) => setDateRange({ from, to })}

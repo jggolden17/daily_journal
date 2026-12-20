@@ -1,5 +1,6 @@
 // frontend/src/pages/MetricsPage.tsx
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { MetricsChart } from '../components/metrics/MetricsChart';
 import { SleepWindowChart } from '../components/metrics/SleepWindowChart';
 import { DateRangeSelector } from '../components/metrics/DateRangeSelector';
@@ -75,7 +76,15 @@ export function MetricsPage() {
 
   return (
     <div className="px-4 py-6 bg-white min-h-screen">
-      <h1 className="text-2xl font-bold mb-6">Metrics</h1>
+      <div className="mb-6 flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">Metrics</h1>
+        <Link
+          to="/metrics/grid"
+          className="px-3 py-2 text-sm text-gray-700 border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
+        >
+          Edit in bulk
+        </Link>
+      </div>
 
       {/* Date Range Selector */}
       <div className="mb-6">

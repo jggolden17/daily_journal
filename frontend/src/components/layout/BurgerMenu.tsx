@@ -116,13 +116,7 @@ export function BurgerMenu() {
                   onClick={() => handleNavigate('/metrics')}
                   className="w-full text-left px-4 py-3 text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
                 >
-                  View Metric Charts
-                </button>
-                <button
-                  onClick={() => handleNavigate('/metrics/grid')}
-                  className="w-full text-left px-4 py-3 text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
-                >
-                  Edit Metrics (grid)
+                  Metrics
                 </button>
                 <button
                   onClick={() => handleNavigate('/reflections')}

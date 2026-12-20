@@ -250,7 +250,7 @@ See `package.json` for the complete list of dependencies.
 - Historical metrics visualization with date range selection
 - Charts and graphs using Recharts
 - Average calculations displayed for selected date ranges
-- Editing grid (Menu → Edit Metrics (grid)), see [ADR-006](../ADRs/adr-006-metrics-grid.md):
+- Editing grid (Metrics page → Edit in bulk), see [ADR-006](../ADRs/adr-006-metrics-grid.md):
   - Edit inline (type, Enter/F2, double-click, or tap a selected cell on a phone); arrows/Tab/Enter move, Esc cancels, Delete clears the selection (saved as null).
   - Copy and paste TSV (Excel, Google Sheets). One copied cell fills the selection. Blank pasted cells leave the stored value alone: only Delete or emptying a cell in the editor clears.
   - Validation lives in `src/utils/metricFields.ts` (one parse/format per field, mirroring the backend schema) and is shared by typing and paste. Invalid typed text is not saved; a paste with any invalid cell is rejected whole, with the bad cells highlighted.
