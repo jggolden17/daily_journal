@@ -4,14 +4,25 @@ import { formatDisplayDate, getPreviousDay, getNextDay } from '../../utils/dateF
 import { CalendarPopup } from '../calendar/CalendarPopup';
 import { SyncIcon } from '../ui/SyncIcon';
 import type { SyncStatus } from '../../sync';
+import { MenuButton } from './NavDrawer';
+import { ChevronRightIcon } from '../ui/icons';
+
+export interface ShelfToggle {
+  open: boolean;
+  onToggle: () => void;
+  /** Something needs filling in: the chevron takes the accent colour. */
+  attention: boolean;
+}
 
 interface DateHeaderProps {
   currentDate: string; // YYYY-MM-DD format
   syncStatus?: SyncStatus;
   hasUnsavedChanges?: boolean;
+  /** Today's page only: the chevron that opens the status shelf. */
+  shelf?: ShelfToggle;
 }
 
-export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false }: DateHeaderProps) {
+export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false, shelf }: DateHeaderProps) {
   const navigate = useNavigate();
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const dateButtonRef = useRef<HTMLButtonElement>(null);
@@ -38,19 +49,36 @@ export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false 
 
   return (
     <>
-      <div className="flex items-start gap-3 mb-6 pb-1 border-b border-gray-200">
+      <div className="flex items-start gap-2 mb-6 pb-1 border-b border-gray-200">
+        <MenuButton className="mt-0.5" />
         {/* Date and arrows section */}
         <div className="flex flex-col items-start gap-1">
-          {/* Date display - clickable */}
-          <button
-            ref={dateButtonRef}
-            onClick={handleDateClick}
-            className="text-xl font-semibold text-gray-900 hover:text-blue-600 transition-colors cursor-pointer"
-            type="button"
-            aria-label="Select date"
-          >
-            {formattedDate}
-          </button>
+          <div className="flex items-center gap-1">
+            {/* Date display - clickable */}
+            <button
+              ref={dateButtonRef}
+              onClick={handleDateClick}
+              className="text-xl font-semibold text-gray-900 hover:text-jade-600 transition-colors cursor-pointer"
+              type="button"
+              aria-label="Select date"
+            >
+              {formattedDate}
+            </button>
+            {shelf && (
+              <button
+                type="button"
+                onClick={shelf.onToggle}
+                aria-expanded={shelf.open}
+                aria-controls="today-shelf"
+                aria-label={shelf.attention ? 'Show today (something to fill in)' : 'Show today'}
+                className={`p-1 rounded-md transition-colors ${
+                  shelf.attention ? 'text-jade-600 bg-jade-100 hover:bg-jade-200' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                <ChevronRightIcon className={`w-4 h-4 transition-transform duration-200 ${shelf.open ? 'rotate-90' : ''}`} />
+              </button>
+            )}
+          </div>
 
           {/* Navigation arrows */}
           <div className="flex items-center gap-1">

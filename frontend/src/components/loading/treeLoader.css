@@ -1,0 +1,63 @@
+/* One 7 s loop. Everything shares the duration; each element's keyframes say when it acts.
+   Frame 0 is the seed on the ground; the last frame is the hero leaf resting on the same spot. */
+.tree-loader * {
+  animation-duration: 7s;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+.tree-loader .ln { fill: none; stroke: #404E3B; stroke-linecap: round; stroke-linejoin: round; }
+.tree-loader .ground { stroke: #BAC8B1; stroke-width: 1.5; stroke-linecap: round; }
+.tree-loader .canopy { animation-name: tl-canopy; }
+.tree-loader .trunk { stroke-width: 2.2; stroke-dasharray: 1; animation-name: tl-trunk; }
+.tree-loader .br { stroke-width: 1.5; stroke-dasharray: 1; animation-name: tl-branch; }
+.tree-loader .leaf { stroke: #404E3B; stroke-width: 1; opacity: 0; transform-box: fill-box; transform-origin: center; animation-name: tl-leaf; }
+.tree-loader .seed,
+.tree-loader .hero { fill: #7B9669; stroke: #404E3B; stroke-width: 1; transform-box: fill-box; transform-origin: center; }
+.tree-loader .seed { animation-name: tl-seed; }
+.tree-loader .hero { opacity: 0; animation-name: tl-hero; }
+
+@keyframes tl-seed {
+  0% { transform: none; opacity: 1; }
+  8% { transform: scale(1.25); opacity: 1; }
+  16%, 100% { transform: scale(0); opacity: 0; }
+}
+/* Trunk and branches stay hidden until they start drawing: a zero-length round-capped dash shows as a dot. */
+@keyframes tl-trunk {
+  0%, 13.9% { stroke-dashoffset: 1; opacity: 0; }
+  14% { stroke-dashoffset: 1; opacity: 1; }
+  34%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes tl-branch {
+  0%, 25.9% { stroke-dashoffset: 1; opacity: 0; }
+  26% { stroke-dashoffset: 1; opacity: 1; }
+  44%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+/* The tree recedes while the hero leaf falls, then is gone before the loop restarts. */
+@keyframes tl-canopy {
+  0%, 70% { opacity: 1; }
+  82% { opacity: 0.15; }
+  94%, 100% { opacity: 0; }
+}
+@keyframes tl-leaf {
+  0%, 44% { transform: scale(0); opacity: 0; }
+  52% { transform: scale(1) rotate(0); opacity: 1; }
+  62% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  84% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes tl-hero {
+  0%, 46% { transform: scale(0); opacity: 0; }
+  54% { transform: scale(1) rotate(-20deg); opacity: 1; }
+  68% { transform: translate(0, 0) rotate(-20deg); opacity: 1; }
+  76% { transform: translate(calc(var(--hx) * 0.3 - 8px), calc(var(--hy) * 0.3)) rotate(-45deg); }
+  84% { transform: translate(calc(var(--hx) * 0.65 + 6px), calc(var(--hy) * 0.65)) rotate(25deg); }
+  93%, 100% { transform: translate(var(--hx), var(--hy)) rotate(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-loader * { animation: none !important; }
+  .tree-loader .leaf { opacity: 1; }
+  .tree-loader .seed { opacity: 0; }
+  .tree-loader .hero { opacity: 1; }
+}

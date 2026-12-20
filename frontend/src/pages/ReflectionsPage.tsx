@@ -1,224 +1,159 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { PageHeader } from '../components/layout/PageHeader';
+import { InlineLoading } from '../components/loading/TreeLoader';
 import { ReflectionPickerModal } from '../components/reflections/ReflectionPickerModal';
-import { useReflectionAvailability } from '../hooks/useReflections';
 import {
-  formatMonthLabel,
-  formatWeekLabel,
-  getMonthStartEnd,
-  getWeeksStartingInMonth,
-  getYearFromDate,
-  getMonthIndexFromDate,
-} from '../utils/reflectionDates';
-import type { ReflectionAvailabilityPeriod } from '../types/reflections';
+  DueCard,
+  LookBackCard,
+  SatisfactionStrip,
+  TimelineRow,
+} from '../components/reflections/ReflectionListParts';
+import { useAllReflections } from '../hooks/useReflections';
+import type { ReflectionType } from '../types/reflections';
+import { reflectionPath } from '../utils/reflectionStatus';
+import { buildTimeline, pickLookBack, satisfactionStrip, type TimelineItem } from '../utils/reflectionTimeline';
 
-const RANGE_START = '1970-01-01';
-const RANGE_END = '2100-12-31';
+type Filter = 'all' | ReflectionType;
 
-function toMonthKey(year: number, monthIndex: number) {
-  return `${year}-${monthIndex}`;
+const FILTERS: Array<{ value: Filter; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
+
+const PAGE_SIZE = 40;
+
+// Rows are grouped under the month their period ends in.
+function groupByMonth(items: TimelineItem[]): Array<{ heading: string; items: TimelineItem[] }> {
+  const currentYear = new Date().getFullYear();
+  const groups: Array<{ heading: string; items: TimelineItem[] }> = [];
+  for (const item of items) {
+    const end = new Date(`${item.endDate}T12:00:00`);
+    const month = end.toLocaleDateString('en-GB', { month: 'long' });
+    const heading = end.getFullYear() === currentYear ? month : `${month} ${end.getFullYear()}`;
+    const last = groups[groups.length - 1];
+    if (last && last.heading === heading) last.items.push(item);
+    else groups.push({ heading, items: [item] });
+  }
+  return groups;
 }
 
 export function ReflectionsPage() {
   const navigate = useNavigate();
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  const [expandedYears, setExpandedYears] = useState<Set<number>>(new Set());
-  const [expandedMonths, setExpandedMonths] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<Filter>('all');
+  const [shown, setShown] = useState(PAGE_SIZE);
+  // One draw per visit, so "Look back" offers a different reflection each time.
+  const [lookBackDraw] = useState(() => Math.random());
+  const { written, weeklySatisfaction, loading, error } = useAllReflections();
 
-  const { availability: weeklyAvailability, loading: weeklyLoading } =
-    useReflectionAvailability('weekly', RANGE_START, RANGE_END);
-  const { availability: monthlyAvailability, loading: monthlyLoading } =
-    useReflectionAvailability('monthly', RANGE_START, RANGE_END);
+  const today = useMemo(() => new Date(), []);
+  const timeline = useMemo(() => buildTimeline(written, today), [written, today]);
+  const lookBack = useMemo(() => pickLookBack(written, today, lookBackDraw), [written, today, lookBackDraw]);
+  const strip = useMemo(
+    () =>
+      satisfactionStrip(
+        weeklySatisfaction,
+        new Set(written.filter((w) => w.type === 'weekly').map((w) => w.startDate)),
+        today,
+      ),
+    [weeklySatisfaction, written, today],
+  );
 
-  const weeklyPeriods = useMemo(() => weeklyAvailability?.periods ?? [], [weeklyAvailability]);
-  const monthlyPeriods = useMemo(() => monthlyAvailability?.periods ?? [], [monthlyAvailability]);
+  const dueToWrite = timeline.due.filter((d) => !d.written);
+  const filtered = timeline.items.filter((i) => filter === 'all' || i.type === filter);
+  const groups = groupByMonth(filtered.slice(0, shown));
 
-  const years = useMemo(() => {
-    const yearSet = new Set<number>();
-    weeklyPeriods.forEach((period) => yearSet.add(getYearFromDate(period.startDate)));
-    monthlyPeriods.forEach((period) => yearSet.add(getYearFromDate(period.startDate)));
-    return Array.from(yearSet).sort((a, b) => b - a);
-  }, [weeklyPeriods, monthlyPeriods]);
-
-  const weeklyByStart = useMemo(() => {
-    const map = new Map<string, ReflectionAvailabilityPeriod>();
-    weeklyPeriods.forEach((period) => map.set(period.startDate, period));
-    return map;
-  }, [weeklyPeriods]);
-
-  const monthlyByStart = useMemo(() => {
-    const map = new Map<string, ReflectionAvailabilityPeriod>();
-    monthlyPeriods.forEach((period) => map.set(period.startDate, period));
-    return map;
-  }, [monthlyPeriods]);
-
-  const hasMonthReflections = (year: number, monthIndex: number) => {
-    return (
-      Array.from(weeklyByStart.keys()).some((start) => {
-        return (
-          getYearFromDate(start) === year &&
-          getMonthIndexFromDate(start) === monthIndex
-        );
-      }) ||
-      Array.from(monthlyByStart.keys()).some((start) => {
-        return (
-          getYearFromDate(start) === year &&
-          getMonthIndexFromDate(start) === monthIndex
-        );
-      })
-    );
-  };
-
-  const toggleYear = (year: number) => {
-    setExpandedYears((prev) => {
-      const next = new Set(prev);
-      if (next.has(year)) {
-        next.delete(year);
-      } else {
-        next.add(year);
-      }
-      return next;
-    });
-  };
-
-  const toggleMonth = (year: number, monthIndex: number) => {
-    const key = toMonthKey(year, monthIndex);
-    setExpandedMonths((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  };
-
-  const handleNavigate = (type: 'weekly' | 'monthly', start: string, end: string) => {
-    navigate(`/reflections/view?type=${type}&start=${start}&end=${end}`);
-  };
+  const filterControl = (
+    <div className="flex gap-1 p-1 bg-mist/60 rounded-lg w-fit" role="tablist" aria-label="Show">
+      {FILTERS.map((f) => (
+        <button
+          key={f.value}
+          type="button"
+          role="tab"
+          aria-selected={filter === f.value}
+          onClick={() => setFilter(f.value)}
+          className={`px-3 py-1 rounded-md text-sm transition-colors ${
+            filter === f.value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+          }`}
+        >
+          {f.label}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="w-full h-full bg-white">
-      <div className="w-full max-w-3xl mx-auto px-4 pt-5 pb-12">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-semibold text-gray-900">Reflections</h1>
+    <div className="w-full bg-white min-h-screen">
+      <div className="w-full max-w-6xl mx-auto px-4 lg:px-8 pt-5 pb-16">
+        <PageHeader title="Reflections">
+          <div className="hidden lg:block">{filterControl}</div>
           <button
             type="button"
             onClick={() => setIsPickerOpen(true)}
-            className="px-4 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-gray-300 bg-white text-sm text-gray-800 hover:bg-gray-50 whitespace-nowrap"
           >
-            Add reflection
+            + Other period
           </button>
-        </div>
+        </PageHeader>
+        <div className="lg:hidden mb-4">{filterControl}</div>
 
-        {(weeklyLoading || monthlyLoading) && (
-          <div className="text-sm text-gray-500">Loading reflections...</div>
-        )}
+        {loading ? (
+          <InlineLoading text="Gathering your reflections" />
+        ) : (
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:items-start">
+            <div className={`space-y-3 lg:col-start-1 lg:row-start-1 ${dueToWrite.length || error ? 'mb-4' : ''}`}>
+              {error && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Can&apos;t reach the server just now, so your reflections can&apos;t be listed. You can still open
+                  one with + Other period.
+                </p>
+              )}
+              {dueToWrite.map((d) => (
+                <DueCard key={`${d.type}:${d.startDate}`} period={d} />
+              ))}
+            </div>
 
-        {!weeklyLoading && !monthlyLoading && years.length === 0 && (
-          <div className="text-sm text-gray-500">No reflections yet.</div>
-        )}
+            <aside className="space-y-3 mb-6 lg:mb-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+              {lookBack && <LookBackCard lookBack={lookBack} />}
+              <SatisfactionStrip weeks={strip} />
+            </aside>
 
-        <div className="space-y-4">
-          {years.map((year) => {
-            const isYearExpanded = expandedYears.has(year);
-            return (
-              <div key={year} className="space-y-2">
+            <div className="lg:col-start-1 lg:row-start-2">
+              {groups.length === 0 && !error && (
+                <p className="text-sm text-gray-500 py-4">
+                  {filter === 'all' ? 'No reflections yet.' : `No ${filter} reflections yet.`}
+                </p>
+              )}
+              {groups.map((g) => (
+                <section key={g.heading} className="mt-2 mb-5">
+                  <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-2">{g.heading}</h2>
+                  <div className="space-y-2.5">
+                    {g.items.map((item) => (
+                      <TimelineRow key={`${item.kind}:${item.type}:${item.startDate}`} item={item} />
+                    ))}
+                  </div>
+                </section>
+              ))}
+              {filtered.length > shown && (
                 <button
                   type="button"
-                  onClick={() => toggleYear(year)}
-                  className="text-left text-lg font-medium text-gray-900 hover:text-blue-600 transition-colors"
+                  onClick={() => setShown((n) => n + PAGE_SIZE)}
+                  className="w-full min-h-[40px] rounded-lg text-sm text-gray-600 hover:bg-gray-50"
                 >
-                  {year}
+                  Show older
                 </button>
-
-                {isYearExpanded && (
-                  <div className="pl-4 space-y-2">
-                    {Array.from({ length: 12 }, (_, monthIndex) => {
-                      const monthHasData = hasMonthReflections(year, monthIndex);
-                      const monthKey = toMonthKey(year, monthIndex);
-                      const isMonthExpanded = expandedMonths.has(monthKey);
-                      return (
-                        <div key={monthKey} className="space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => monthHasData && toggleMonth(year, monthIndex)}
-                            className={`text-left text-sm font-medium transition-colors ${
-                              monthHasData
-                                ? 'text-gray-800 hover:text-blue-600'
-                                : 'text-gray-400 cursor-not-allowed'
-                            }`}
-                          >
-                            {formatMonthLabel(year, monthIndex)}
-                          </button>
-
-                          {isMonthExpanded && (
-                            <div className="pl-4 space-y-1">
-                              {(() => {
-                                const monthRange = getMonthStartEnd(year, monthIndex);
-                                const monthlyReflection = monthlyByStart.get(monthRange.start);
-                                return monthlyReflection ? (
-                                  <button
-                                    type="button"
-                                    className="text-left text-sm text-gray-700 hover:text-blue-600"
-                                    onClick={() =>
-                                      handleNavigate(
-                                        'monthly',
-                                        monthlyReflection.startDate,
-                                        monthlyReflection.endDate
-                                      )
-                                    }
-                                  >
-                                    Monthly reflection
-                                  </button>
-                                ) : null;
-                              })()}
-
-                              {getWeeksStartingInMonth(year, monthIndex).map((week) => {
-                                const weeklyReflection = weeklyByStart.get(week.start);
-                                const hasWeekly = Boolean(weeklyReflection);
-                                return (
-                                  <button
-                                    key={week.start}
-                                    type="button"
-                                    onClick={() =>
-                                      hasWeekly &&
-                                      handleNavigate(
-                                        'weekly',
-                                        weeklyReflection?.startDate || week.start,
-                                        weeklyReflection?.endDate || week.end
-                                      )
-                                    }
-                                    className={`text-left text-sm transition-colors ${
-                                      hasWeekly
-                                        ? 'text-gray-700 hover:text-blue-600'
-                                        : 'text-gray-400 cursor-not-allowed'
-                                    }`}
-                                  >
-                                    {formatWeekLabel(week.start, week.end)}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       <ReflectionPickerModal
         isOpen={isPickerOpen}
         onClose={() => setIsPickerOpen(false)}
-        onSelect={(type, startDate, endDate) => {
-          handleNavigate(type, startDate, endDate);
-        }}
+        onSelect={(type, startDate, endDate) => navigate(reflectionPath({ type, startDate, endDate }))}
       />
     </div>
   );

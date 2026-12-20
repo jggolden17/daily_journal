@@ -146,12 +146,12 @@ code {
 }
 
 .ProseMirror a {
-  color: #2563eb;
+  color: #404E3B;
   text-decoration: underline;
 }
 
 .ProseMirror a:hover {
-  color: #1d4ed8;
+  color: #2a3327;
 }
 
 .ProseMirror strong {

@@ -1,21 +1,25 @@
-import { BackupsPage } from './pages/BackupsPage';
-import { IssuesPage } from './pages/IssuesPage';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { TodayPage } from './pages/TodayPage';
 import { DayPage } from './pages/DayPage';
-import { MetricsPage } from './pages/MetricsPage';
+import { OverviewPage } from './pages/metrics/OverviewPage';
+import { SleepPage } from './pages/metrics/SleepPage';
+import { PatternsPage } from './pages/metrics/PatternsPage';
 import { MetricsGridPage } from './pages/MetricsGridPage';
 import { ReflectionsPage } from './pages/ReflectionsPage';
 import { ReflectionView } from './pages/ReflectionView';
 import { LoginPage } from './pages/LoginPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { CalendarPage } from './pages/CalendarPage';
+import { PromptsPage } from './pages/PromptsPage';
+import { LoadingScreen } from './components/loading/TreeLoader';
 import { useAuth } from './hooks/useAuth';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) {
-    return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
+    return <LoadingScreen />;
   }
 
   if (!isAuthenticated) {
@@ -29,7 +33,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) {
-    return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
+    return <LoadingScreen />;
   }
 
   if (isAuthenticated) {
@@ -76,7 +80,27 @@ function App() {
           element={
             <ProtectedRoute>
               <AppLayout>
-                <MetricsPage />
+                <OverviewPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/metrics/sleep"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <SleepPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/metrics/patterns"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <PatternsPage />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -102,25 +126,47 @@ function App() {
           }
         />
         <Route
-          path="/backups"
+          path="/calendar"
           element={
             <ProtectedRoute>
               <AppLayout>
-                <BackupsPage />
+                <CalendarPage />
               </AppLayout>
             </ProtectedRoute>
           }
         />
         <Route
-          path="/issues"
+          path="/prompts"
           element={
             <ProtectedRoute>
               <AppLayout>
-                <IssuesPage />
+                <PromptsPage />
               </AppLayout>
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <SettingsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/:tab"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <SettingsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/backups" element={<Navigate to="/settings/backups" replace />} />
+        <Route path="/issues" element={<Navigate to="/settings/issues" replace />} />
         <Route
           path="/reflections/view"
           element={

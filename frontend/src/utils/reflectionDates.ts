@@ -105,3 +105,41 @@ export function getMonthIndexFromDate(dateStr: string): number {
 export function toDateKey(dateStr: string): string {
   return formatDateString(parseLocalDate(dateStr));
 }
+
+/** Add `days` to a YYYY-MM-DD date. */
+export function addDays(dateStr: string, days: number): string {
+  const d = parseLocalDate(dateStr);
+  d.setDate(d.getDate() + days);
+  return formatDateString(d);
+}
+
+/** Whole days from `from` to `to` (both YYYY-MM-DD); negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  const ms = parseLocalDate(to).getTime() - parseLocalDate(from).getTime();
+  return Math.round(ms / 86_400_000);
+}
+
+/** Short week range: "14–20 Dec", "30 Nov – 6 Dec"; the year is added when it isn't `currentYear`. */
+export function formatShortRange(startDate: string, endDate: string, currentYear?: number): string {
+  const start = parseLocalDate(startDate);
+  const end = parseLocalDate(endDate);
+  const month = (d: Date) => d.toLocaleDateString('en-GB', { month: 'short' });
+  const yearSuffix = currentYear !== undefined && end.getFullYear() !== currentYear ? ` ${end.getFullYear()}` : '';
+  if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
+    return `${start.getDate()}–${end.getDate()} ${month(end)}${yearSuffix}`;
+  }
+  return `${start.getDate()} ${month(start)} – ${end.getDate()} ${month(end)}${yearSuffix}`;
+}
+
+/** Month name for a period start: "November", or "November 2025" when not `currentYear`. */
+export function formatMonthName(startDate: string, currentYear?: number): string {
+  const d = parseLocalDate(startDate);
+  const name = d.toLocaleDateString('en-GB', { month: 'long' });
+  return currentYear !== undefined && d.getFullYear() !== currentYear ? `${name} ${d.getFullYear()}` : name;
+}
+
+/** Short weekday and day number for a date: ["Mon", "14"]. */
+export function formatDayParts(dateStr: string): [string, string] {
+  const d = parseLocalDate(dateStr);
+  return [d.toLocaleDateString('en-GB', { weekday: 'short' }), String(d.getDate())];
+}

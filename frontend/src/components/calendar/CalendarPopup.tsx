@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { authApi } from '../../api/auth';
 import type { CalendarEntry } from '../../types/journal';
+import { localDateKey } from '../../utils/reflectionStatus';
+import { InlineLoading } from '../loading/TreeLoader';
 
 interface CalendarPopupProps {
   isOpen: boolean;
@@ -38,8 +40,8 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
       const startDate = new Date(year, month, 1);
       const endDate = new Date(year, month + 1, 0);
 
-      const startDateStr = startDate.toISOString().split('T')[0];
-      const endDateStr = endDate.toISOString().split('T')[0];
+      const startDateStr = localDateKey(startDate);
+      const endDateStr = localDateKey(endDate);
 
       const user_id = await getUserId();
       const response = await apiClient.get<
@@ -118,7 +120,8 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
     const firstDay = new Date(year, month, 1);
     const lastDay = new Date(year, month + 1, 0);
     const daysInMonth = lastDay.getDate();
-    const startingDayOfWeek = firstDay.getDay();
+    // Monday-start: Mon = 0 ... Sun = 6.
+    const startingDayOfWeek = (firstDay.getDay() + 6) % 7;
 
     const days: (Date | null)[] = [];
 
@@ -166,7 +169,7 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
 
   const monthName = currentMonth.toLocaleString('default', { month: 'long', year: 'numeric' });
   const days = getDaysInMonth(currentMonth);
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   // Get today as local date string
   const todayDate = new Date();
   const today = formatDate(todayDate);
@@ -179,7 +182,7 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
       {/* Popup */}
       <div
         ref={popupRef}
-        className="fixed z-50 bg-white rounded-lg shadow-lg p-4 max-w-sm w-full mx-auto"
+        className="fixed z-50 bg-white rounded-xl shadow-lg p-4 max-w-sm w-full mx-auto"
         style={{
           top: '50%',
           left: '50%',
@@ -189,28 +192,32 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
         <div className="flex items-center justify-between mb-4">
           <button
             onClick={previousMonth}
-            className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-100 text-sm"
+            className="px-3 py-1 rounded-md text-gray-600 hover:bg-gray-100 text-sm"
             type="button"
+            aria-label="Previous month"
           >
             ←
           </button>
-          <h3 className="text-lg font-semibold">{monthName}</h3>
+          <h3 className="text-base font-semibold text-gray-900">{monthName}</h3>
           <button
             onClick={nextMonth}
-            className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-100 text-sm"
+            className="px-3 py-1 rounded-md text-gray-600 hover:bg-gray-100 text-sm"
             type="button"
+            aria-label="Next month"
           >
             →
           </button>
         </div>
 
         {loading ? (
-          <div className="text-center p-4 text-gray-500">Loading...</div>
+          <div className="flex justify-center">
+            <InlineLoading text={monthName} />
+          </div>
         ) : (
           <>
             <div className="grid grid-cols-7 gap-1 mb-2">
               {dayNames.map((day) => (
-                <div key={day} className="text-center font-semibold text-gray-600 py-1 text-xs">
+                <div key={day} className="text-center text-gray-500 py-1 text-xs">
                   {day}
                 </div>
               ))}
@@ -233,11 +240,9 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
                 // Determine background color (priority: selected > complete > incomplete > default)
                 let bgColor = '';
                 if (isSelected) {
-                  bgColor = 'bg-blue-100 border-blue-600';
+                  bgColor = 'bg-jade-100 border-jade-600';
                 } else if (hasCompleteMetrics) {
-                  bgColor = 'bg-green-50';
-                } else if (hasEntry) {
-                  bgColor = 'bg-amber-50';
+                  bgColor = 'bg-jade-50';
                 } else {
                   bgColor = 'bg-white';
                 }
@@ -245,23 +250,23 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
                 // Determine dot colors and display
                 // Entry dot: always green if hasEntry
                 const showEntryDot = hasEntry;
-                const entryDotColor = 'bg-green-500';
+                const entryDotColor = 'bg-jade-600';
                 
                 // Dark gray dot: show if hasEntry but no metrics
                 const showNoMetricsDot = hasEntry && !hasMetrics;
                 
                 // Metrics dot: show if has sleep metrics (amber) or complete metrics (green)
                 const showMetricsDot = hasSleepMetrics || hasCompleteMetrics;
-                const metricsDotColor = hasCompleteMetrics ? 'bg-green-500' : 'bg-amber-500';
+                const metricsDotColor = hasCompleteMetrics ? 'bg-jade-400' : 'bg-jade-300';
 
                 return (
                   <button
                     key={dateStr}
                     onClick={() => handleDateClick(date)}
                     className={`
-                      aspect-square border rounded text-sm font-medium
+                      aspect-square border rounded-md text-sm text-gray-700
                       transition-colors flex flex-col items-center justify-center
-                      ${isToday ? 'border-blue-500' : 'border-gray-300'}
+                      ${isToday ? 'border-jade-600' : 'border-gray-200'}
                       ${bgColor}
                       hover:bg-gray-100
                     `}
@@ -274,7 +279,7 @@ export function CalendarPopup({ isOpen, onClose, selectedDate }: CalendarPopupPr
                           <div className={`w-1.5 h-1.5 ${entryDotColor} rounded-full`} />
                         )}
                         {showNoMetricsDot && (
-                          <div className="w-1.5 h-1.5 bg-gray-600 rounded-full" />
+                          <div className="w-1.5 h-1.5 bg-gray-300 rounded-full" />
                         )}
                         {showMetricsDot && (
                           <div className={`w-1.5 h-1.5 ${metricsDotColor} rounded-full`} />
