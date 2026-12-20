@@ -3,7 +3,8 @@
 >**What:** Network security strategy for GCP deployment, specifically how to secure cr backend API and db connections  
 >**Status:** Decided
 >**Date:** 2025-12-03  
->**Outcome:** Using application-level security stack (CORS restrictions + JWT token validation) with unauthenticated Cloud Run access. OpenVPN option considered for future IP-based restrictions.
+>**Outcome:** Using application-level security stack (CORS restrictions + JWT token validation) with unauthenticated Cloud Run access. OpenVPN option considered for future IP-based restrictions.  
+>**Update:** the frontend no longer lives on `storage.googleapis.com`; the Cloud Run service serves it on its own origin, so prod needs no CORS at all ([ADR-008](adr-008-same-origin-frontend.md)).
 
 ## Requirements
 

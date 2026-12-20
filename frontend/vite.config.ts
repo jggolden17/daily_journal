@@ -34,54 +34,19 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // App shell only. Never cache /api responses: they hold decrypted journal entries, and the only
+        // journal data kept on the device is the outbox of unsynced edits (src/sync).
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'gstatic-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          },
-          {
-            urlPattern: /\/api\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              networkTimeoutSeconds: 10,
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          }
-        ]
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/health$/, /^\/docs/, /^\/redoc/, /^\/openapi\.json$/],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
       }
     })
   ],
-  // Use relative base path for Cloud Storage deployment
-  // This ensures assets load correctly from any path
-  base: process.env.VITE_BASE_PATH || './',
+  // Served from the root of the backend's origin
+  base: '/',
   server: {
     // FRONTEND_PORT / BACKEND_PORT come from .worktree.env when several worktrees run at once
     port: Number(process.env.FRONTEND_PORT) || 3000,

@@ -38,6 +38,6 @@
 Known limits:
 
 - Deleting an entry needs a connection (except an entry that never synced).
-- Queued text sits unencrypted in IndexedDB on the device until it syncs, as it already does in the editor and the service-worker API cache.
+- Queued text sits unencrypted in IndexedDB on the device until it syncs. Nothing else of the journal is stored offline: the service worker caches only the app shell, never API responses ([ADR-008](adr-008-same-origin-frontend.md)).
 - If the user is typing in an entry at the exact moment a conflict is detected, the editor keeps their text (it is not replaced mid-typing), and their next save is based on the other device's version.
-- Logging out does not clear the outbox; queued edits sync on the next login.
+- Signing out clears the outbox. If edits are still queued, the user is asked first ("N unsynced edits on this phone will be lost").

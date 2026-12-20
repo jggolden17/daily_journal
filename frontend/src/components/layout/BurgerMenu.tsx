@@ -53,7 +53,9 @@ export function BurgerMenu() {
   };
 
   const handleLogout = async () => {
-    await logout();
+    if (!(await logout())) {
+      return;
+    }
     navigate('/login');
     setIsOpen(false);
   };

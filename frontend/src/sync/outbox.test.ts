@@ -35,4 +35,14 @@ describe('IndexedDB outbox', () => {
     await outbox.remove('a', 'v2');
     expect(await outbox.all()).toHaveLength(0);
   });
+
+  it('clears every record, including after a reopen', async () => {
+    const factory = new IDBFactory();
+    const outbox = createIndexedDbOutbox(factory);
+    await outbox.put(record('a', 'v1'));
+    await outbox.put(record('b', 'v1'));
+    await outbox.clear();
+    expect(await outbox.all()).toEqual([]);
+    expect(await createIndexedDbOutbox(factory).all()).toEqual([]);
+  });
 });

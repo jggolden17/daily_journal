@@ -8,16 +8,13 @@ GCP_PROJECT_ID=${GCP_PROJECT_ID:-""}
 verify_and_set_gcp_project "$GCP_PROJECT_ID"
 GCP_REGION=${GCP_REGION:-"europe-west2"}
 ARTIFACT_REGISTRY_REPO=${ARTIFACT_REGISTRY_REPO:-"daily-journal"}
-STORAGE_BUCKET_PREFIX=${STORAGE_BUCKET_PREFIX:-"daily-journal-frontend"}
 SERVICE_ACCOUNT_NAME=${SERVICE_ACCOUNT_NAME:-"daily-journal-sa"}
 
-# bucket name (must be globally unique)
-STORAGE_BUCKET="${STORAGE_BUCKET_PREFIX}-${GCP_PROJECT_ID}"
+# The frontend is served by the Cloud Run service itself (ADR-008), so there is no public frontend bucket.
 log_info "Starting GCP infrastructure setup..."
 log_info "Project: $GCP_PROJECT_ID"
 log_info "Region: $GCP_REGION"
 log_info "Artifact Registry Repo: $ARTIFACT_REGISTRY_REPO"
-log_info "Storage Bucket: $STORAGE_BUCKET"
 
 log_info "Enabling required GCP APIs..."
 APIS=(
@@ -51,20 +48,6 @@ else
         --project="$GCP_PROJECT_ID"
     log_info "  > Created Artifact Registry repository: $ARTIFACT_REGISTRY_REPO"
 fi
-
-log_info "Creating Cloud Storage bucket..."
-if gsutil ls -b "gs://$STORAGE_BUCKET" &>/dev/null; then
-    log_warn "  > Storage bucket '$STORAGE_BUCKET' already exists (unexpected)"
-else
-    gsutil mb -p "$GCP_PROJECT_ID" -l "$GCP_REGION" "gs://$STORAGE_BUCKET"
-    log_info "  > Created storage bucket: $STORAGE_BUCKET"
-fi
-
-log_info "Configuring bucket for static website hosting..."
-gsutil web set -m index.html -e index.html "gs://$STORAGE_BUCKET"
-
-log_info "Setting bucket to be publicly readable..."
-gsutil iam ch allUsers:objectViewer "gs://$STORAGE_BUCKET"
 
 log_info "Creating service account..."
 SERVICE_ACCOUNT_EMAIL="${SERVICE_ACCOUNT_NAME}@${GCP_PROJECT_ID}.iam.gserviceaccount.com"
@@ -119,7 +102,6 @@ log_info "Region: $GCP_REGION"
 log_info ""
 log_info "Created Resources:"
 log_info "  ✓ Artifact Registry: $ARTIFACT_REGISTRY_REPO"
-log_info "  ✓ Storage Bucket: $STORAGE_BUCKET"
 log_info "  ✓ Service Account: $SERVICE_ACCOUNT_EMAIL"
 log_info ""
 log_info "============================================"

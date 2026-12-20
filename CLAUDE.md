@@ -6,7 +6,7 @@ Personal journal web app (single user, zero-cost deployment on GCP). Replaces a 
 
 - `backend/`: FastAPI + SQLAlchemy + Alembic + PostgreSQL (Neon in prod). Poetry. Layers: `routes/v1` → `services` → `db/data_managers` → `db/models`; schemas in `api_schemas`. Entry markdown is encrypted at rest (`utils/encryption.py`, ADR-003).
 - `frontend/`: React + Vite + TypeScript + Tailwind + Tiptap, installable as a PWA. Largely vibe-coded; tidy as you go, don't preserve oddities for their own sake.
-- `deployment/`: GCP deploy, secrets and backup scripts. `containerisation/`: local docker-compose.
+- `deployment/`: GCP deploy, secrets and backup scripts. `containerisation/`: local docker-compose, plus the prod `Dockerfile` (built from the repo root: API + built frontend in one image, served from one origin by Cloud Run; ADR-008).
 - `docs/`: overviews and ADRs. Update the relevant doc when behaviour or architecture changes; add an ADR for significant decisions.
 
 ## Commands

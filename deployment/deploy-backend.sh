@@ -42,12 +42,6 @@ fi
 log_info "All required secrets verified"
 log_info ""
 
-log_info "Getting frontend URL for CORS configuration..."
-STORAGE_BUCKET_PREFIX=${STORAGE_BUCKET_PREFIX:-"daily-journal-frontend"}
-STORAGE_BUCKET="${STORAGE_BUCKET_PREFIX}-${GCP_PROJECT_ID}"
-FRONTEND_URL="https://storage.googleapis.com"
-FRONTEND_URL_ALT="https://${STORAGE_BUCKET}.web.app"
-CORS_ORIGINS="${FRONTEND_URL},${FRONTEND_URL_ALT}"
 # backup bucket the app reads (read-only) for the backup status view; see setup-backup.sh
 BACKUP_BUCKET_PREFIX=${BACKUP_BUCKET_PREFIX:-"daily-journal-backups"}
 BACKUP_BUCKET="${BACKUP_BUCKET_PREFIX}-${GCP_PROJECT_ID}"
@@ -82,15 +76,15 @@ fi
 SECRETS_ARGS="${SECRETS_ARGS},HEALTH_DATABASE_URL=${HEALTH_DATABASE_SECRET}:latest"
 log_info "Fitbit data: on (${HEALTH_DATABASE_SECRET})"
 
-# Create a temporary env vars file in YAML format to handle CORS_ORIGINS with commas properly
+# Env vars as a YAML file. The frontend is served by this service (same origin), so no CORS_ORIGINS and
+# SameSite=Strict cookies.
 TEMP_ENV_FILE=$(mktemp)
 cat > "$TEMP_ENV_FILE" <<EOF
 JWT_ALGORITHM: HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES: "30"
-CORS_ORIGINS: "${CORS_ORIGINS}"
 USE_SSL: "true"
 COOKIE_SECURE: "true"
-COOKIE_SAME_SITE: "none"
+COOKIE_SAME_SITE: "strict"
 BACKUP_BUCKET: "${BACKUP_BUCKET}"
 HEALTH_DATA_USER_EMAIL: "${HEALTH_DATA_USER_EMAIL}"
 EOF
@@ -107,6 +101,7 @@ if gcloud run services describe "$SERVICE_NAME" --region="$GCP_REGION" --project
         --cpu="1" \
         --min-instances="0" \
         --max-instances="10" \
+        --port="8000" \
         --project="$GCP_PROJECT_ID"
     
     if [ $? -ne 0 ]; then
@@ -158,7 +153,7 @@ log_info "============================================"
 log_info "Backend deployment complete!"
 log_info "============================================"
 log_info ""
-log_info "Service URL: $SERVICE_URL"
+log_info "App URL: $SERVICE_URL"
 log_info ""
 log_info "Health check:"
 log_info "  curl $SERVICE_URL/health"
