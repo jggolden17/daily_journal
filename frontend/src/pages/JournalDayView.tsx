@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EntryBlock } from '../components/editor/EntryBlock';
-import { useTodayEntry } from '../hooks/useTodayEntry';
+import { useTodayEntry, type EntryConflict } from '../hooks/useTodayEntry';
 import { DateHeader } from '../components/layout/DateHeader';
 import { ActionFAB } from '../components/fab/ActionFAB';
 import { MetricsPopup } from '../components/metrics/MetricsPopup';
@@ -13,7 +13,8 @@ import { ReflectionPickerModal } from '../components/reflections/ReflectionPicke
 import { getDateRange } from '../utils/dateFormatting';
 import { getDatesWithIncompleteMetrics } from '../utils/metricsHelpers';
 import type { DailyMetrics } from '../types/metrics';
-import { createEntrySaver, newEntryId, type EntrySaver } from '../utils/entrySaveQueue';
+import { newEntryId } from '../utils/ids';
+import { Toast } from '../components/ui/Toast';
 
 interface JournalDayViewProps {
   date: string;
@@ -42,7 +43,11 @@ function newDraft(date: string): Draft {
 export function JournalDayView({ date, loadingMessage = 'Loading entries...', fullScreen = true }: JournalDayViewProps) {
   const targetDate = useMemo(() => normalizeDate(date), [date]);
   const navigate = useNavigate();
-  const { entries, loading, saving, createEntry, updateEntry, deleteEntry, refresh } = useTodayEntry(targetDate);
+  const conflictHandlerRef = useRef<((conflict: EntryConflict) => void) | null>(null);
+  const { entries, loading, syncStatus, createEntry, saveEntry, deleteEntry, refresh } = useTodayEntry(targetDate, {
+    onConflict: (conflict) => conflictHandlerRef.current?.(conflict),
+  });
+  const [notice, setNotice] = useState<string | null>(null);
   const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics } = useMetrics(targetDate);
   
   const [isMetricsPopupOpen, setIsMetricsPopupOpen] = useState(false);
@@ -73,25 +78,14 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
     setDraftContent('');
   }
 
-  const saversRef = useRef<Map<string, EntrySaver>>(new Map());
-  const getSaver = useCallback(
-    (id: string, date: string, serverContent: string | null): EntrySaver => {
-      let saver = saversRef.current.get(id);
-      if (!saver) {
-        saver = createEntrySaver({
-          id,
-          serverContent,
-          deps: {
-            create: (entryId, content, writtenAt) => createEntry(content, { id: entryId, date, writtenAt }),
-            update: (entryId, content, writtenAt) => updateEntry(entryId, content, writtenAt),
-          },
-        });
-        saversRef.current.set(id, saver);
-      }
-      return saver;
-    },
-    [createEntry, updateEntry]
-  );
+  // Another device changed an entry first: show its version; our text was moved to a new entry
+  conflictHandlerRef.current = ({ current }) => {
+    setEntryContents((prev) => ({ ...prev, [current.id]: current.content }));
+    if (current.id === draft.id) {
+      setDraftContent(current.content);
+    }
+    setNotice('This entry was changed on another device. Your version was kept as a separate entry.');
+  };
 
   // Open the metrics popup after navigating from the completion flow
   useEffect(() => {
@@ -133,23 +127,26 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         return;
       }
       const trimmed = content.trim();
-      const saver = getSaver(id, entry.date, entry.content || '');
+      if (trimmed === (entry.content || '').trim() && writtenAt === undefined) {
+        return;
+      }
 
       try {
         if (!trimmed) {
           // Only reachable via a manual save: autosave never fires for empty content
-          await saver.idle();
           await deleteEntry(id);
-          saversRef.current.delete(id);
           await refresh();
           return;
         }
-        await saver.save(trimmed, writtenAt);
+        await saveEntry({ id, date: entry.date, content: trimmed, writtenAt });
       } catch (error) {
         console.error('Failed to save entry', error);
+        if (!trimmed) {
+          setNotice(navigator.onLine ? 'Could not delete this entry.' : "Can't delete while offline.");
+        }
       }
     },
-    [deleteEntry, getSaver, refresh]
+    [deleteEntry, refresh, saveEntry]
   );
 
   const handleDraftChange = useCallback((content: string) => {
@@ -171,22 +168,23 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
       if (!trimmed) {
         return;
       }
-      const serverEntry = entriesRef.current.find((e) => e.id === draft.id);
       try {
-        await getSaver(draft.id, draft.date, serverEntry ? serverEntry.content || '' : null).save(trimmed, writtenAt);
+        await saveEntry({ id: draft.id, date: draft.date, content: trimmed, writtenAt });
       } catch (error) {
         console.error('Failed to save entry', error);
       }
     },
-    [draft, getSaver]
+    [draft, saveEntry]
   );
 
   const handleDeleteEntry = useCallback(
     async (id: string) => {
-      // Let an in-flight save land first so it cannot recreate the entry after the delete
-      await saversRef.current.get(id)?.idle();
-      await deleteEntry(id);
-      saversRef.current.delete(id);
+      try {
+        await deleteEntry(id);
+      } catch (error) {
+        setNotice(navigator.onLine ? 'Could not delete this entry.' : "Can't delete while offline.");
+        throw error;
+      }
       if (draft.id === id) {
         setDraft(newDraft(targetDate));
         setDraftContent('');
@@ -329,7 +327,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   return (
     <div className={containerClass}>
       <div className={innerClass}>
-        <DateHeader currentDate={targetDate} isSaving={saving} hasUnsavedChanges={hasUnsavedChanges} />
+        <DateHeader currentDate={targetDate} syncStatus={syncStatus} hasUnsavedChanges={hasUnsavedChanges} />
         {otherEntries.map((entry, index) => (
           <EntryBlock
             key={entry.id}
@@ -398,6 +396,8 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         onPromptSelected={handlePromptSelected}
         prompts={prompts}
       />
+
+      <Toast message={notice ?? ''} show={notice !== null} onHide={() => setNotice(null)} duration={5000} />
 
       <ReflectionPickerModal
         isOpen={isReflectionPickerOpen}

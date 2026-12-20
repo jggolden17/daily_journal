@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, type ApiError } from './client';
 import { authApi } from './auth';
 import type { JournalEntry, CalendarEntry } from '../types/journal';
 
@@ -120,40 +120,62 @@ export const journalApi = {
     return mapEntryToFrontend(response.data);
   },
 
-  async updateEntry(id: string, content: string, writtenAt?: string): Promise<JournalEntry> {
-    const entryResponse = await apiClient.get<
-      SingleItemResponse<EntryWithDateResponse>
-    >(`/latest/entries/by_user_id/${id}`);
-    
-    if (!entryResponse.data) {
-      throw new Error('Entry not found');
+  /**
+   * Update an entry. With `expectedUpdatedAt`, the server rejects the write with status 409 if the
+   * entry changed since that version (e.g. edited on another device).
+   */
+  async updateEntry(
+    id: string,
+    content: string,
+    writtenAt?: string,
+    options?: { date?: string; expectedUpdatedAt?: string }
+  ): Promise<JournalEntry> {
+    let date = options?.date;
+    if (date === undefined) {
+      const existing = await this.getById(id);
+      if (!existing) {
+        throw new Error('Entry not found');
+      }
+      date = existing.date;
     }
-    
-    const entry = entryResponse.data;
-    
-    // Build patch payload
-    const patchPayload: { id: string; raw_markdown?: string; written_at?: string } = {
-      id: id,
-    };
-    
-    if (content !== undefined) {
-      patchPayload.raw_markdown = content;
-    }
-    
+
+    const patchPayload: {
+      id: string;
+      raw_markdown?: string;
+      written_at?: string;
+      expected_updated_at?: string;
+    } = { id, raw_markdown: content };
     if (writtenAt !== undefined) {
       patchPayload.written_at = writtenAt;
     }
-    
-    // update using PATCH endpoint
+    if (options?.expectedUpdatedAt !== undefined) {
+      patchPayload.expected_updated_at = options.expectedUpdatedAt;
+    }
+
     const patchResponse = await apiClient.patch<
       SingleItemResponse<EntryResponse[]>
     >('/latest/entries', [patchPayload]);
-    
+
     if (!patchResponse.data || patchResponse.data.length === 0) {
       throw new Error('Failed to update entry: no data returned');
     }
-    
-    return mapEntryToFrontendWithDate(patchResponse.data[0], entry.date);
+
+    return mapEntryToFrontendWithDate(patchResponse.data[0], date);
+  },
+
+  /** Fetch one entry, or null if it does not exist. */
+  async getById(id: string): Promise<JournalEntry | null> {
+    try {
+      const response = await apiClient.get<
+        SingleItemResponse<EntryWithDateResponse>
+      >(`/latest/entries/by_user_id/${id}`);
+      return response.data ? mapEntryToFrontend(response.data) : null;
+    } catch (error) {
+      if ((error as ApiError).status === 404) {
+        return null;
+      }
+      throw error;
+    }
   },
 
   async deleteEntry(id: string): Promise<void> {

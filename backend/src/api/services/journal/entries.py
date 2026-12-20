@@ -137,15 +137,38 @@ class EntriesService(
         await self._prevent_sqlalch_tracking_entries_further(entries)
         return self._decrypt_entries(entries)
 
+    async def _check_expected_versions(self, schemas: list[EntryPatchSchema]) -> None:
+        expected = {
+            schema.id: schema.expected_updated_at
+            for schema in schemas
+            if schema.expected_updated_at is not None
+        }
+        if not expected:
+            return
+        data_manager_inst = self.data_manager(self.session, self.model)
+        for entry in await data_manager_inst.get_many_by_ids(list(expected)):
+            if entry.updated_at != expected[entry.id]:
+                raise DataValidationError(
+                    f"Entry {entry.id} was changed elsewhere since {expected[entry.id].isoformat()}",
+                    code=409,
+                )
+
     async def patch_with_encryption(
         self,
         schemas: list[EntryPatchSchema],
     ) -> list[DecryptedEntryModel]:
-        """Patch entries with encrypted markdown and return decrypted."""
+        """
+        Patch entries with encrypted markdown and return decrypted.
+
+        Raises DataValidationError(409) if any schema's expected_updated_at no longer matches.
+        """
+        await self._check_expected_versions(schemas)
+
         # encrypt md before patching
-        encrypted_schemas: list[EntryPatchSchema] = []
-        for _, schema in enumerate(schemas):
+        encrypted_schemas: list[EncryptedPatchSchema] = []
+        for schema in schemas:
             schema_dict = schema.model_dump(exclude_unset=True)
+            schema_dict.pop("expected_updated_at", None)
             raw_markdown = schema_dict.pop("raw_markdown", None)
             if raw_markdown is not None:
                 try:
@@ -153,15 +176,11 @@ class EntriesService(
                     if encrypted_markdown is None:
                         raise ValueError("Encryption returned None during patch")
                     schema_dict["encrypted_markdown"] = encrypted_markdown
-                    encrypted_schema = EncryptedPatchSchema(**schema_dict)
-                    encrypted_schemas.append(encrypted_schema)
                 except Exception as e:
-
                     raise ValueError(f"Encryption failed during patch: {e}") from e
-            else:
-                encrypted_schemas.append(schema)
+            encrypted_schemas.append(EncryptedPatchSchema(**schema_dict))
 
-        entries = await super().patch(schemas=encrypted_schemas)
+        entries = await super().patch(schemas=encrypted_schemas)  # type: ignore[arg-type]
         await self._prevent_sqlalch_tracking_entries_further(entries)
         return self._decrypt_entries(entries)
 

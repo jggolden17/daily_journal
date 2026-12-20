@@ -185,7 +185,7 @@ export function ReflectionView() {
           </div>
 
           <div className="ml-auto flex items-center">
-            <SyncIcon isSaving={saving || metricsSaving} hasUnsavedChanges={hasUnsavedChanges} />
+            <SyncIcon status={{ state: saving || metricsSaving ? 'syncing' : 'synced', pending: 0 }} hasUnsavedChanges={hasUnsavedChanges} />
           </div>
         </div>
 
