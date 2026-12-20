@@ -1,8 +1,13 @@
+import os
+
 from fastapi import APIRouter, status, HTTPException
 from sqlalchemy import text
 from api.db.database import sessionmanager
 
 router = APIRouter()
+
+# Commit the image was built from (set by build-backend.sh); deploy-backend.sh checks the live service reports it
+GIT_SHA = os.environ.get("GIT_SHA", "unknown")
 
 
 @router.get("/health", tags=["Healthcheck"])
@@ -19,6 +24,7 @@ async def healthcheck():
         "status": "healthy",
         "service": "daily-journal-api",
         "database": "unknown",
+        "version": GIT_SHA,
     }
 
     # check db connectivity

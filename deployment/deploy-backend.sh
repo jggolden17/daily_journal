@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
-# deploy backend from artifact reg to cr
-# TODO: allow for specification of version, then deploy that version after verifying. For rollbacks
+# deploy backend from artifact reg to cr: the image build-backend.sh tagged with HEAD's commit (IMAGE_TAG=<sha> to
+# deploy another build, e.g. a rollback). Refuses if that image doesn't exist, and checks /health reports it afterwards.
 # configs & setup
 set -e
 source "$(dirname $0)/setup-scripts/scripts-utils.sh"
@@ -11,7 +11,9 @@ ARTIFACT_REGISTRY_REPO=${ARTIFACT_REGISTRY_REPO:-"daily-journal"}
 SERVICE_NAME=${SERVICE_NAME:-"daily-journal-backend"}
 SERVICE_ACCOUNT_NAME=${SERVICE_ACCOUNT_NAME:-"daily-journal-sa"}
 IMAGE_NAME="backend"
-FULL_IMAGE_NAME="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/${IMAGE_NAME}:latest"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+IMAGE_TAG=${IMAGE_TAG:-$(git -C "$REPO_ROOT" rev-parse --short=12 HEAD)}
+FULL_IMAGE_NAME="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/${IMAGE_NAME}:${IMAGE_TAG}"
 SERVICE_ACCOUNT_EMAIL="${SERVICE_ACCOUNT_NAME}@${GCP_PROJECT_ID}.iam.gserviceaccount.com"
 
 log_info "Starting backend deployment..."
@@ -19,6 +21,15 @@ log_info "Project: $GCP_PROJECT_ID"
 log_info "Region: $GCP_REGION"
 log_info "Service: $SERVICE_NAME"
 log_info "Image: $FULL_IMAGE_NAME"
+log_info ""
+
+# Never redeploy a stale image: on 25 Sep 2026 a deploy without a build reused a May image whose schemas silently
+# dropped mood_volatility for three months.
+log_info "Checking the image for ${IMAGE_TAG} exists..."
+if ! gcloud artifacts docker images describe "$FULL_IMAGE_NAME" --project="$GCP_PROJECT_ID" &>/dev/null; then
+    log_error "No image $FULL_IMAGE_NAME: run ./deployment/build-backend.sh first (it tags the image with HEAD's commit)"
+    exit 1
+fi
 log_info ""
 
 log_info "Verifying secrets exist in Secret Manager..."
@@ -147,6 +158,23 @@ SERVICE_URL=$(gcloud run services describe "$SERVICE_NAME" \
     --region="$GCP_REGION" \
     --format='value(status.url)' \
     --project="$GCP_PROJECT_ID")
+
+# Confirm the live service runs the image just deployed (images built before this check report "unknown").
+log_info "Checking $SERVICE_URL/health reports ${IMAGE_TAG}..."
+LIVE_VERSION=""
+for _ in {1..12}; do
+    LIVE_VERSION=$(curl -fsS "$SERVICE_URL/health" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("version", "unknown"))' 2>/dev/null || true)
+    [[ "$LIVE_VERSION" == "$IMAGE_TAG" ]] && break
+    sleep 5
+done
+if [[ "$LIVE_VERSION" == "$IMAGE_TAG" ]]; then
+    log_info "Live version: $LIVE_VERSION"
+elif [[ "$LIVE_VERSION" == "unknown" ]]; then
+    log_warn "The live image reports no version (built before versioned builds); check it by hand"
+else
+    log_error "The live service reports version '${LIVE_VERSION}', expected '${IMAGE_TAG}'"
+    exit 1
+fi
 
 log_info ""
 log_info "============================================"

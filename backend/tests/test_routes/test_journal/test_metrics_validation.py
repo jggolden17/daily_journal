@@ -89,3 +89,40 @@ class TestOptionalNapQuality:
             client, str(test_thread["id"]), naps=[{**_NAP_TIMES, "quality": quality}]
         )
         assert response.status_code == 422
+
+
+class TestUnknownFields:
+    """A field this backend doesn't know is rejected, never dropped silently."""
+
+    def test_unknown_field_rejected_on_upsert(self, client: AuthenticatedClient, test_thread: dict):
+        response = _upsert(client, str(test_thread["id"]), overall_mood=5, not_a_metric=3)
+        assert response.status_code == 422
+
+    def test_unknown_field_rejected_on_create(self, client: AuthenticatedClient, test_thread: dict):
+        response = client.post(
+            "/api/latest/metrics",
+            json=[{"thread_id": str(test_thread["id"]), "not_a_metric": 3}],
+        )
+        assert response.status_code == 422
+
+    def test_unknown_field_rejected_on_patch(self, client: AuthenticatedClient, test_metric: dict):
+        response = client.patch(
+            "/api/latest/metrics",
+            json=[{"id": str(test_metric["id"]), "not_a_metric": 3}],
+        )
+        assert response.status_code == 422
+
+    def test_unknown_nap_field_rejected(self, client: AuthenticatedClient, test_thread: dict):
+        response = _upsert(client, str(test_thread["id"]), naps=[{**_NAP_TIMES, "quality": 4, "mood": 2}])
+        assert response.status_code == 422
+
+    def test_mood_volatility_round_trips(self, client: AuthenticatedClient, test_thread: dict):
+        response = _upsert(client, str(test_thread["id"]), overall_mood=5, mood_volatility=3)
+        assert response.status_code == 200
+        metric = response.json()["data"][0]
+        try:
+            assert metric["mood_volatility"] == 3
+            fetched = client.get("/api/latest/metrics", params={"ids": [metric["id"]]}).json()["data"]
+            assert fetched[0]["mood_volatility"] == 3
+        finally:
+            _delete(client, metric["id"])
