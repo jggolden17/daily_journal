@@ -58,18 +58,29 @@ if gcloud secrets describe "allowed-ips" --project="$GCP_PROJECT_ID" &>/dev/null
     SECRETS_ARGS="${SECRETS_ARGS},ALLOWED_IPS=allowed-ips:latest"
 fi
 # Fitbit data (G1): read-only URL of the health_data store, a secret in the health project (cross-project reference,
-# e.g. projects/<jgg-health-data project number>/secrets/health-database-url-readonly), and the one user it belongs to. Both or neither.
+# projects/<jgg-health-data project number>/secrets/health-database-url-readonly), and the one user it belongs to.
+# Both are required: deploying without them would silently switch the integration off.
 HEALTH_DATABASE_SECRET=${HEALTH_DATABASE_SECRET:-""}
 HEALTH_DATA_USER_EMAIL=${HEALTH_DATA_USER_EMAIL:-""}
-if [[ -n "$HEALTH_DATABASE_SECRET" && -n "$HEALTH_DATA_USER_EMAIL" ]]; then
-    SECRETS_ARGS="${SECRETS_ARGS},HEALTH_DATABASE_URL=${HEALTH_DATABASE_SECRET}:latest"
-    log_info "Fitbit data: on (${HEALTH_DATABASE_SECRET})"
-elif [[ -n "$HEALTH_DATABASE_SECRET" || -n "$HEALTH_DATA_USER_EMAIL" ]]; then
-    log_error "Set both HEALTH_DATABASE_SECRET and HEALTH_DATA_USER_EMAIL, or neither"
+if [[ -z "$HEALTH_DATABASE_SECRET" || -z "$HEALTH_DATA_USER_EMAIL" ]]; then
+    log_error "HEALTH_DATABASE_SECRET and HEALTH_DATA_USER_EMAIL are both required (see docs/deployment/deployment-overview.md)"
     exit 1
-else
-    log_warn "Fitbit data: off (HEALTH_DATABASE_SECRET and HEALTH_DATA_USER_EMAIL not set)"
 fi
+if [[ "$HEALTH_DATABASE_SECRET" != projects/*/secrets/* ]]; then
+    log_error "HEALTH_DATABASE_SECRET must look like projects/<project number>/secrets/<name>"
+    exit 1
+fi
+if [[ "$HEALTH_DATA_USER_EMAIL" != *@*.* ]]; then
+    log_error "HEALTH_DATA_USER_EMAIL does not look like an email address"
+    exit 1
+fi
+log_info "Checking the health store secret is readable..."
+if ! gcloud secrets describe "$HEALTH_DATABASE_SECRET" &>/dev/null; then
+    log_error "Cannot see $HEALTH_DATABASE_SECRET (does the deployer have access? see setup-health-fill.sh header)"
+    exit 1
+fi
+SECRETS_ARGS="${SECRETS_ARGS},HEALTH_DATABASE_URL=${HEALTH_DATABASE_SECRET}:latest"
+log_info "Fitbit data: on (${HEALTH_DATABASE_SECRET})"
 
 # Create a temporary env vars file in YAML format to handle CORS_ORIGINS with commas properly
 TEMP_ENV_FILE=$(mktemp)

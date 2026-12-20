@@ -13,7 +13,7 @@ Personal journal web app (single user, zero-cost deployment on GCP). Replaces a 
 
 - Whole stack: `cd containerisation && docker-compose up --build -d` (frontend :3000, backend :8000, docs :8000/docs).
 - Frontend: `cd frontend && npm run dev | build | lint`. `build` runs `tsc`, so use it as the type check.
-- Backend: `cd backend && poetry run pytest`. Migrations: `poetry run alembic revision --autogenerate -m "..."` then `alembic upgrade head`. Always review the generated migration.
+- Backend: `cd backend && poetry run pytest`. Poetry uses `backend/.venv` (in-project), but silently uses any active virtualenv instead: if `VIRTUAL_ENV` is set (e.g. another project's), run `env -u VIRTUAL_ENV poetry ...`. `poetry env info -p` should print `.../backend/.venv`. Migrations: `poetry run alembic revision --autogenerate -m "..."` then `alembic upgrade head`. Always review the generated migration.
 - See `docs/getting-started.md` for local auth bypass ("local mode").
 - Parallel worktrees: run `containerisation/worktree-env.sh <slot 1-9>` in each, then `set -a; source .worktree.env; set +a` before pytest/alembic/`npm run dev`. Gives each worktree its own ports, compose project and database (`docs/getting-started.md`, "Parallel worktrees").
 
