@@ -30,7 +30,7 @@ class TestMetricsEndpoints:
                 "sleep_quality": 6,
                 "physical_activity": 6,
                 "overall_mood": 7,
-                "paid_productivity": 8.0,
+                "paid_productivity": 6.5,
                 "personal_productivity": 2.0,
             }
         ]

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_serializer
 
 
 def _serialize_naps_for_db(naps: list | None) -> list[dict] | None:
-    """Convert naps to JSONB-serializable list of dicts (ISO datetimes, quality int)."""
+    """Convert naps to JSONB-serializable list of dicts (ISO datetimes, quality int or None)."""
     if naps is None:
         return None
     result = []
@@ -29,7 +29,7 @@ class NapSchema(BaseModel):
 
     asleep_at: dt.datetime
     awoke_at: dt.datetime
-    quality: int = Field(..., ge=1, le=7)
+    quality: int | None = Field(None, ge=1, le=7)
 
 
 class MetricSchema(BaseModel):
@@ -68,8 +68,8 @@ class MetricCreateSchema(BaseModel):
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
     mood_volatility: Optional[int] = Field(None, ge=1, le=7)
-    paid_productivity: Optional[float] = None
-    personal_productivity: Optional[float] = None
+    paid_productivity: Optional[float] = Field(None, ge=1, le=7)
+    personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
     naps: Optional[list[NapSchema]] = None
 
@@ -89,8 +89,8 @@ class MetricUpdateSchema(BaseModel):
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
     mood_volatility: Optional[int] = Field(None, ge=1, le=7)
-    paid_productivity: Optional[float] = None
-    personal_productivity: Optional[float] = None
+    paid_productivity: Optional[float] = Field(None, ge=1, le=7)
+    personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
     naps: Optional[list[NapSchema]] = None
 
@@ -111,8 +111,8 @@ class MetricPatchSchema(BaseModel):
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
     mood_volatility: Optional[int] = Field(None, ge=1, le=7)
-    paid_productivity: Optional[float] = None
-    personal_productivity: Optional[float] = None
+    paid_productivity: Optional[float] = Field(None, ge=1, le=7)
+    personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
     naps: Optional[list[NapSchema]] = None
 
@@ -132,8 +132,8 @@ class MetricUpsertSchema(BaseModel):
     physical_activity: Optional[int] = Field(None, ge=1, le=7)
     overall_mood: Optional[int] = Field(None, ge=1, le=7)
     mood_volatility: Optional[int] = Field(None, ge=1, le=7)
-    paid_productivity: Optional[float] = None
-    personal_productivity: Optional[float] = None
+    paid_productivity: Optional[float] = Field(None, ge=1, le=7)
+    personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
     naps: Optional[list[NapSchema]] = None
 
