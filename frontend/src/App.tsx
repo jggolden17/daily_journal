@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { TodayPage } from './pages/TodayPage';
 import { DayPage } from './pages/DayPage';
 import { MetricsPage } from './pages/MetricsPage';
+import { MetricsGridPage } from './pages/MetricsGridPage';
 import { ReflectionsPage } from './pages/ReflectionsPage';
 import { ReflectionView } from './pages/ReflectionView';
 import { LoginPage } from './pages/LoginPage';
@@ -76,6 +77,16 @@ function App() {
             <ProtectedRoute>
               <AppLayout>
                 <MetricsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/metrics/grid"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <MetricsGridPage />
               </AppLayout>
             </ProtectedRoute>
           }
