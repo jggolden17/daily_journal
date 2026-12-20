@@ -87,6 +87,20 @@ fi
 SECRETS_ARGS="${SECRETS_ARGS},HEALTH_DATABASE_URL=${HEALTH_DATABASE_SECRET}:latest"
 log_info "Fitbit data: on (${HEALTH_DATABASE_SECRET})"
 
+# Notifications (N1): each channel is on only if its secrets exist; see setup-scripts/setup-notifications.sh.
+for pair in "TELEGRAM_BOT_TOKEN=journal-telegram-bot-token" "TELEGRAM_CHAT_ID=journal-telegram-chat-id" \
+    "VAPID_PRIVATE_KEY=journal-vapid-private-key"; do
+    if gcloud secrets describe "${pair#*=}" --project="$GCP_PROJECT_ID" &>/dev/null; then
+        SECRETS_ARGS="${SECRETS_ARGS},${pair}:latest"
+        log_info "Notifications: ${pair%%=*} from ${pair#*=}"
+    else
+        log_warn "Notifications: no secret ${pair#*=}, so ${pair%%=*} stays unset"
+    fi
+done
+# Links in Telegram messages and the VAPID contact: the service's own URL unless given.
+APP_BASE_URL=${APP_BASE_URL:-$(gcloud run services describe "$SERVICE_NAME" --region="$GCP_REGION" \
+    --format='value(status.url)' --project="$GCP_PROJECT_ID" 2>/dev/null || true)}
+
 # Env vars as a YAML file. The frontend is served by this service (same origin), so no CORS_ORIGINS and
 # SameSite=Strict cookies.
 TEMP_ENV_FILE=$(mktemp)
@@ -98,6 +112,7 @@ COOKIE_SECURE: "true"
 COOKIE_SAME_SITE: "strict"
 BACKUP_BUCKET: "${BACKUP_BUCKET}"
 HEALTH_DATA_USER_EMAIL: "${HEALTH_DATA_USER_EMAIL}"
+APP_BASE_URL: "${APP_BASE_URL}"
 EOF
 
 if gcloud run services describe "$SERVICE_NAME" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" &>/dev/null; then

@@ -21,6 +21,7 @@ from api.db.models.journal import entries, metrics, threads  # type: ignore  # n
 from api.db.models.reflections import reflections, metrics as reflection_metrics  # type: ignore  # noqa: F401
 from api.db.models.issues import issues  # type: ignore  # noqa: F401
 from api.db.models.prompts import prompts  # type: ignore  # noqa: F401
+from api.db.models.notifications import notifications  # type: ignore  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

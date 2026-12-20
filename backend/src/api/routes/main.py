@@ -15,6 +15,7 @@ from api.routes.v1.ops import backups
 from api.routes.v1.issues import issues
 from api.routes.v1.prompts import prompts
 from api.routes.v1.health import health_data
+from api.routes.v1.notifications import notifications
 from api.utils.logger import log
 from api.middleware.ip_filter import IPFilterMiddleware
 from api.middleware.security_headers import SecurityHeadersMiddleware
@@ -70,6 +71,7 @@ v1_router.include_router(backups.router, tags=["Backups"], include_in_schema=Fal
 v1_router.include_router(issues.router, tags=["Issues"], include_in_schema=False)
 v1_router.include_router(prompts.router, tags=["Prompts"], include_in_schema=False)
 v1_router.include_router(health_data.router, tags=["Health data"], include_in_schema=False)
+v1_router.include_router(notifications.router, tags=["Notifications"], include_in_schema=False)
 api_router.include_router(v1_router)
 
 # latest routes
@@ -84,6 +86,7 @@ latest_router.include_router(backups.router, tags=["Backups"])
 latest_router.include_router(issues.router, tags=["Issues"])
 latest_router.include_router(prompts.router, tags=["Prompts"])
 latest_router.include_router(health_data.router, tags=["Health data"])
+latest_router.include_router(notifications.router, tags=["Notifications"])
 api_router.include_router(latest_router)
 
 # Include the API router in the main app

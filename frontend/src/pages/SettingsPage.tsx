@@ -2,6 +2,7 @@ import { NavLink, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/layout/PageHeader';
 import { BackupsSection } from '../components/settings/BackupsSection';
 import { IssuesSection } from '../components/settings/IssuesSection';
+import { NotificationsSection } from '../components/settings/NotificationsSection';
 import { useAuth } from '../hooks/useAuth';
 import { useSettings } from '../utils/settings';
 import { useEffect, useState } from 'react';
@@ -38,6 +39,7 @@ function FitbitStatus() {
 
 const TABS = [
   { key: 'general', label: 'General', to: '/settings' },
+  { key: 'notifications', label: 'Notifications', to: '/settings/notifications' },
   { key: 'backups', label: 'Backups', to: '/settings/backups' },
   { key: 'issues', label: 'Issues', to: '/settings/issues' },
 ] as const;
@@ -143,7 +145,15 @@ export function SettingsPage() {
           </NavLink>
         ))}
       </div>
-      {active === 'backups' ? <BackupsSection /> : active === 'issues' ? <IssuesSection /> : <GeneralSection />}
+      {active === 'backups' ? (
+        <BackupsSection />
+      ) : active === 'issues' ? (
+        <IssuesSection />
+      ) : active === 'notifications' ? (
+        <NotificationsSection />
+      ) : (
+        <GeneralSection />
+      )}
     </div>
   );
 }

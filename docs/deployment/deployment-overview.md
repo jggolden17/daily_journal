@@ -100,6 +100,23 @@ HEALTH_DATA_USER_EMAIL=<owner's login email> ./deployment/deploy-backend.sh
 
 Every later `deploy-backend.sh` needs the same two variables.
 
+## Notifications
+
+Reminders (metrics still empty at noon, nothing written by 16:00, weekly and monthly reflections) and problem alerts (a backup failed, warned, is overdue or unreadable; the Fitbit sync is stale or unreachable; checked daily at 09:00, silent when all is well) go to Web Push on the installed app and/or a Telegram bot. Rules, times and channels are set per user in Settings > Notifications and stored in the `notifications` schema. The Cloud Run job `daily-journal-notify` (`api.jobs.notify`) runs every 15 minutes, sends whatever is due, and records each send in `notifications.log`. A failed send is retried by later runs for two hours.
+
+Secrets (each channel is off while its secret is missing):
+- `journal-telegram-bot-token`: the bot's token from @BotFather.
+- `journal-telegram-chat-id`: the owner's chat (`HEALTH_DATA_USER_EMAIL`'s account only), used until a chat is chosen in the app.
+- `journal-vapid-private-key`: the Web Push signing key. `setup-notifications.sh` creates it once. Replacing it breaks every device's subscription, so each device then has to turn push on again.
+
+Once, on the owner's go-ahead, after `run-migrations.sh` (adds the schema) and `build-backend.sh`:
+```zsh
+cd backend && GCP_PROJECT_ID=<project> HEALTH_DATA_USER_EMAIL=<owner's login email> \
+  HEALTH_DATABASE_SECRET=projects/<health project number>/secrets/health-database-url-readonly \
+  ../deployment/setup-scripts/setup-notifications.sh
+```
+Then redeploy the backend: `deploy-backend.sh` passes these secrets to the service, plus `APP_BASE_URL` (the service's own URL unless set). On the phone, open the installed app, then Settings > Notifications > Turn on for this device, then Send a test.
+
 ## Backups
 
 See [backups.md](backups.md) for the backup job, permissions, status view and how to test a restore.

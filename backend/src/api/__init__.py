@@ -44,6 +44,15 @@ ENCRYPTION_KEY = os.environ.get("ENCRYPTION_KEY", "")
 HEALTH_DATABASE_URL = os.environ.get("HEALTH_DATABASE_URL", "")
 HEALTH_DATA_USER_EMAIL = os.environ.get("HEALTH_DATA_USER_EMAIL", "").strip().lower()
 
+# notifications: each channel is off while its secret is empty.
+# The app's public https origin, for links in Telegram messages and as the VAPID subject.
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "").rstrip("/")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+# Default chat for the owner (HEALTH_DATA_USER_EMAIL) until one is chosen in the app.
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+# Web Push signing key (P-256), base64url DER or PEM; the public key is derived from it.
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+
 
 def is_local_environment() -> bool:
     """go through diff auth route if in local mode. Using func as may have >1 check"""
