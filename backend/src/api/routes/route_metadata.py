@@ -28,4 +28,8 @@ tags_metadata = [
         "name": "Reflections",
         "description": "Operations with reflections",
     },
+    {
+        "name": "Issues",
+        "description": "Operations with issues",
+    },
 ]

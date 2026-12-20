@@ -30,8 +30,8 @@ export function ReflectionsPage() {
   const { availability: monthlyAvailability, loading: monthlyLoading } =
     useReflectionAvailability('monthly', RANGE_START, RANGE_END);
 
-  const weeklyPeriods = weeklyAvailability?.periods ?? [];
-  const monthlyPeriods = monthlyAvailability?.periods ?? [];
+  const weeklyPeriods = useMemo(() => weeklyAvailability?.periods ?? [], [weeklyAvailability]);
+  const monthlyPeriods = useMemo(() => monthlyAvailability?.periods ?? [], [monthlyAvailability]);
 
   const years = useMemo(() => {
     const yearSet = new Set<number>();

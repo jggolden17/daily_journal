@@ -130,6 +130,12 @@ export function BurgerMenu() {
                 >
                   Backups
                 </button>
+                <button
+                  onClick={() => handleNavigate('/issues')}
+                  className="w-full text-left px-4 py-3 text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                >
+                  Issues
+                </button>
                 <div className="border-t border-gray-200 my-2" />
                 <button
                   onClick={handleLogout}

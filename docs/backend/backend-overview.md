@@ -110,6 +110,7 @@ The intial ERD for the journal schema is given below (taken from [DBeaver](https
 - **Threads**: One thread per day per user (contains multiple entries)
 - **Entries**: Individual journal entries with markdown content
 - **Metrics**: Daily metrics (mood, sleep, etc.) linked to threads
+- **Issues** (`issues.issues`): a per-user issue tracker (title, body, open/closed, `closed_at`). Title and body are encrypted at rest like entry markdown (ADR-003); rows are deleted with their user.
 
 ## API Structure
 
@@ -123,6 +124,7 @@ The API is versioned and accessible at:
 - **Entries**: `/api/latest/entries/`
 - **Metrics**: `/api/latest/metrics/`
 - **Threads**: `/api/latest/threads/`
+- **Issues**: `/api/latest/issues/` (`GET ?state=open|closed|all`, `GET /counts`, `GET /{id}`, `POST`, `PATCH /{id}`, `DELETE /{id}` (permanent)). Always scoped to the signed-in user.
 
 API documentation is available at `/docs` when the server is running.
 
