@@ -25,6 +25,13 @@ Tests are located in the `backend/tests/` directory:
 
 Note: see [pytest.ini](../../backend/pytest.ini) for the default settings when calling pytest. In particular, `maxfail=1` --> the test summary saying 1 test failed does *not* mean there is only 1 broken test.
 
+Tests must run against a local Postgres. `backend/.env` may hold production credentials and is loaded on import (`load_dotenv` does not override variables already set), so export local values first. `tests/conftest.py` refuses to run if `DB_HOST` is not local.
+
+```bash
+export DB_HOST=localhost DB_PORT=5432 DB_USER=localDbUser DB_PASSWORD=localDbPassword USE_SSL=false
+export ENCRYPTION_KEY=$(poetry run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+```
+
 To run all:
 
 ```bash

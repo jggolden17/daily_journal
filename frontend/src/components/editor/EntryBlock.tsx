@@ -68,6 +68,7 @@ export const EntryBlock = forwardRef<EntryBlockHandle, EntryBlockProps>(({
   useEffect(() => {
     if (value !== lastPropValueRef.current) {
       setLocalValue(value);
+      latestContentRef.current = value;
       lastPropValueRef.current = value;
     }
   }, [value]);
@@ -89,33 +90,67 @@ export const EntryBlock = forwardRef<EntryBlockHandle, EntryBlockProps>(({
     }
   }, [entry?.writtenAt, timestampOverride, isEditingTimestamp]);
 
+  // Latest values for the debounced/flushed save, which may run after this render's closures are stale
+  const onSaveRef = useRef(onSave);
+  const latestContentRef = useRef(localValue);
+  const timestampEditRef = useRef({ isEditingTimestamp, timeValue });
+  useEffect(() => {
+    onSaveRef.current = onSave;
+    timestampEditRef.current = { isEditingTimestamp, timeValue };
+  });
+
+  const flushPendingSave = useCallback(() => {
+    if (saveTimeoutRef.current === null) {
+      return;
+    }
+    clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = null;
+    // Include timestamp if it was edited
+    let writtenAt: string | undefined;
+    const { isEditingTimestamp: editing, timeValue: time } = timestampEditRef.current;
+    if (editing && time && originalDateRef.current) {
+      const [hours, minutes] = time.split(':').map(Number);
+      if (!isNaN(hours) && !isNaN(minutes)) {
+        const newDate = new Date(originalDateRef.current);
+        newDate.setHours(hours, minutes, 0, 0);
+        writtenAt = newDate.toISOString();
+      }
+    }
+    onSaveRef.current(latestContentRef.current, false, writtenAt);
+  }, []);
+
   const handleChange = useCallback(
     (content: string) => {
       setLocalValue(content);
+      latestContentRef.current = content;
       onChange(content);
 
       // Debounced save per block (autosave, not manual)
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
       }
       if (content.trim()) {
-        saveTimeoutRef.current = window.setTimeout(() => {
-          // Include timestamp if it was edited
-          let writtenAt: string | undefined;
-          if (isEditingTimestamp && timeValue && originalDateRef.current) {
-            const [hours, minutes] = timeValue.split(':').map(Number);
-            if (!isNaN(hours) && !isNaN(minutes)) {
-              const newDate = new Date(originalDateRef.current);
-              newDate.setHours(hours, minutes, 0, 0);
-              writtenAt = newDate.toISOString();
-            }
-          }
-          onSave(content, false, writtenAt);
-        }, autoSaveDelay);
+        saveTimeoutRef.current = window.setTimeout(flushPendingSave, autoSaveDelay);
       }
     },
-    [autoSaveDelay, onChange, onSave, isEditingTimestamp, timeValue]
+    [autoSaveDelay, onChange, flushPendingSave]
   );
+
+  // Save immediately rather than lose the last few keystrokes when the app is backgrounded or closed
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingSave();
+      }
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', flushPendingSave);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', flushPendingSave);
+    };
+  }, [flushPendingSave]);
 
   const handleSaveNow = useCallback(
     async (content: string) => {
@@ -157,14 +192,8 @@ export const EntryBlock = forwardRef<EntryBlockHandle, EntryBlockProps>(({
     }
   }, [entry, onDelete]);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, []);
+  // Flush (not drop) a pending autosave on unmount, e.g. when navigating to another day mid-sentence
+  useEffect(() => flushPendingSave, [flushPendingSave]);
 
   return (
     <div className="w-full">
@@ -271,7 +300,6 @@ export const EntryBlock = forwardRef<EntryBlockHandle, EntryBlockProps>(({
         onSave={handleSaveNow}
         onTypingChange={onTypingChange}
         placeholder={placeholder}
-        autoSaveDelay={autoSaveDelay}
         fullScreen={false}
         noBorder={true}
       />

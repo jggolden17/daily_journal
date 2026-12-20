@@ -56,6 +56,14 @@ from api.services.core.auth import (
 )  # noqa: E402
 from api.db.models.core.users import UsersModel  # noqa: E402
 
+# backend/.env may hold production credentials (load_dotenv runs on import); never test against them
+_LOCAL_DB_HOSTS = {"localhost", "127.0.0.1", "postgres", "host.docker.internal"}
+if DB_HOST not in _LOCAL_DB_HOSTS:
+    raise RuntimeError(
+        f"Refusing to run tests against non-local DB_HOST {DB_HOST!r}. "
+        f"Export DB_HOST=localhost (and matching DB_USER/DB_PASSWORD) before running pytest."
+    )
+
 
 # dedicated test db configs
 TEST_DB_NAME = os.environ.get("TEST_DB_NAME", "journal_db_test")

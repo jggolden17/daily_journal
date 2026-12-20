@@ -49,7 +49,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(({
   onCursorChange,
   onTypingChange,
   placeholder = 'Start writing...',
-  autoSaveDelay = 2000,
+  autoSaveDelay,
   fullScreen = false,
   noBorder = false,
 }, ref) => {
@@ -238,8 +238,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(({
         previousValueRef.current = markdown;
         onChange(markdown);
 
-        // Debounced autosave
-        if (onSave) {
+        // Debounced autosave, only when the caller opts in (EntryBlock runs its own)
+        if (onSave && autoSaveDelay !== undefined) {
           if (saveTimeoutRef.current) {
             clearTimeout(saveTimeoutRef.current);
           }

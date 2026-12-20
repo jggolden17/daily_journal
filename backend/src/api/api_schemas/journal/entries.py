@@ -34,6 +34,10 @@ class EntryCreateSchema(BaseModel):
 
     thread_id: uuid.UUID
     raw_markdown: Optional[str] = None
+    # client-generated id makes creation idempotent; server generates one when omitted
+    id: uuid.UUID | None = None
+    # when the entry was written (client clock); defaults to server time
+    written_at: dt.datetime | None = None
 
 
 class EntryCreateWithDateSchema(BaseModel):
@@ -42,6 +46,9 @@ class EntryCreateWithDateSchema(BaseModel):
     user_id: uuid.UUID
     date: dt.date
     raw_markdown: Optional[str] = None
+    # client-generated id: repeating a create with the same id returns the existing entry unchanged
+    id: uuid.UUID | None = None
+    written_at: dt.datetime | None = None
 
 
 class EntryUpdateSchema(BaseModel):
