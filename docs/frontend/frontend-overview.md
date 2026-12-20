@@ -100,7 +100,7 @@ The frontend is built with **React** and **TypeScript**, using a component-based
 - **DateHeader** - Date display with previous/next navigation arrows, calendar popup trigger, and sync status indicator
 
 #### Editor
-- **EntryBlock** - Individual journal entry block component that wraps TipTapEditor, handles timestamps, separators, and auto-save
+- **EntryBlock** - Individual journal entry block component that wraps TipTapEditor, handles timestamps, separators, and auto-save (the only debounce; a pending save is flushed on unmount and when the tab is hidden)
 - **TipTapEditor** - WYSIWYG markdown editor built on TipTap, converts between markdown and HTML, supports keyboard shortcuts (Cmd/Ctrl+Enter to save)
 - **MarkdownPreview** - Rendered markdown preview component
 
@@ -232,6 +232,7 @@ See `package.json` for the complete list of dependencies.
 
 - WYSIWYG markdown editor (TipTap) with automatic markdown conversion
 - Create, edit, and delete entries with auto-save
+- Saves are duplicate-proof: a new entry's id is generated client-side before its first save, the backend treats a repeated create with the same id as a no-op, and `utils/entrySaveQueue.ts` keeps one request per entry in flight, coalescing saves made meanwhile. Unit tests: `npm test` (vitest)
 - Multiple entries per day with timestamps
 - View entries by date with date navigation
 - Calendar popup for date selection and navigation

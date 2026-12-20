@@ -13,6 +13,7 @@ import { ReflectionPickerModal } from '../components/reflections/ReflectionPicke
 import { getDateRange } from '../utils/dateFormatting';
 import { getDatesWithIncompleteMetrics } from '../utils/metricsHelpers';
 import type { DailyMetrics } from '../types/metrics';
+import { createEntrySaver, newEntryId, type EntrySaver } from '../utils/entrySaveQueue';
 
 interface JournalDayViewProps {
   date: string;
@@ -28,14 +29,20 @@ function normalizeDate(date: string): string {
   return parsed.toISOString().split('T')[0];
 }
 
+interface Draft {
+  id: string;
+  date: string;
+  startedAt: string;
+}
+
+function newDraft(date: string): Draft {
+  return { id: newEntryId(), date, startedAt: new Date().toISOString() };
+}
+
 export function JournalDayView({ date, loadingMessage = 'Loading entries...', fullScreen = true }: JournalDayViewProps) {
   const targetDate = useMemo(() => normalizeDate(date), [date]);
   const navigate = useNavigate();
-  const { entries, loading, saving, createEntry, updateEntry, deleteEntry, refresh } = useTodayEntry(targetDate, {
-    onEntryCreated: (id) => {
-      pendingDraftEntryIdRef.current = id;
-    },
-  });
+  const { entries, loading, saving, createEntry, updateEntry, deleteEntry, refresh } = useTodayEntry(targetDate);
   const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics } = useMetrics(targetDate);
   
   const [isMetricsPopupOpen, setIsMetricsPopupOpen] = useState(false);
@@ -50,127 +57,99 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   const [lastSavedDate, setLastSavedDate] = useState<string | null>(null);
   const [shouldOpenMetricsPopup, setShouldOpenMetricsPopup] = useState(false);
   const isProcessingMetricsCompletionRef = useRef(false);
-  
 
+  // Local editor contents by entry id. Server responses only replace content the user has not changed since.
   const [entryContents, setEntryContents] = useState<Record<string, string>>({});
-  const [editedEntryIds, setEditedEntryIds] = useState<Set<string>>(new Set());
-  const [draftEntryId, setDraftEntryId] = useState<string | null>(null);
-  const [draftContent, setDraftContent] = useState('');
-  const [draftTimestamp, setDraftTimestamp] = useState(() => new Date().toISOString());
-  const [hasInitialized, setHasInitialized] = useState(false);
-  const isSavingDraftRef = useRef(false);
-  const isInitialLoadRef = useRef(true);
-  const pendingDraftEntryIdRef = useRef<string | null>(null);
+  const serverContentsRef = useRef<Record<string, string>>({});
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
 
-  // Reset draft when date changes
-  useEffect(() => {
-    const nextDraftTimestamp = new Date().toISOString();
-    setDraftEntryId(null);
+  // The draft's id is fixed before its first save so every save of it targets the same entry (see F1)
+  const [draft, setDraft] = useState<Draft>(() => newDraft(targetDate));
+  const [draftContent, setDraftContent] = useState('');
+  if (draft.date !== targetDate) {
+    // Adjusting state during render so the old draft block unmounts (and flushes) with its own date
+    setDraft(newDraft(targetDate));
     setDraftContent('');
-    setDraftTimestamp(nextDraftTimestamp);
-    isInitialLoadRef.current = true;
-    setHasInitialized(false);
-    pendingDraftEntryIdRef.current = null;
-    
-    // If we should open metrics popup (from completion flow), open it
-    if (shouldOpenMetricsPopup) {
-      setShouldOpenMetricsPopup(false);
-      // Small delay to ensure the page has loaded
-      setTimeout(() => {
-        setIsMetricsPopupOpen(true);
-      }, 100);
+  }
+
+  const saversRef = useRef<Map<string, EntrySaver>>(new Map());
+  const getSaver = useCallback(
+    (id: string, date: string, serverContent: string | null): EntrySaver => {
+      let saver = saversRef.current.get(id);
+      if (!saver) {
+        saver = createEntrySaver({
+          id,
+          serverContent,
+          deps: {
+            create: (entryId, content, writtenAt) => createEntry(content, { id: entryId, date, writtenAt }),
+            update: (entryId, content, writtenAt) => updateEntry(entryId, content, writtenAt),
+          },
+        });
+        saversRef.current.set(id, saver);
+      }
+      return saver;
+    },
+    [createEntry, updateEntry]
+  );
+
+  // Open the metrics popup after navigating from the completion flow
+  useEffect(() => {
+    if (!shouldOpenMetricsPopup) {
+      return;
     }
+    setShouldOpenMetricsPopup(false);
+    const timeoutId = window.setTimeout(() => setIsMetricsPopupOpen(true), 100);
+    return () => window.clearTimeout(timeoutId);
   }, [targetDate, shouldOpenMetricsPopup]);
 
-  // Keep local entry content in sync with loaded entries and manage the draft editor
+  // Merge loaded/saved entries into local contents without clobbering newer local edits
   useEffect(() => {
-    const nextContents: Record<string, string> = {};
+    const previousServerContents = serverContentsRef.current;
+    const nextServerContents: Record<string, string> = {};
     entries.forEach((entry) => {
-      nextContents[entry.id] = entry.content || '';
+      nextServerContents[entry.id] = entry.content || '';
     });
-    setEntryContents(nextContents);
-    setEditedEntryIds(new Set());
-
-    if (draftEntryId) {
-      const matching = entries.find((e) => e.id === draftEntryId);
-      if (matching) {
-        const serverContent = matching.content || '';
-        setDraftContent((prev) => (prev === serverContent ? prev : serverContent));
-      } else if (!isSavingDraftRef.current) {
-        const nextDraftTimestamp = new Date().toISOString();
-        setDraftEntryId(null);
-        setDraftContent('');
-        setDraftTimestamp(nextDraftTimestamp);
-      }
-    }
-
-    isInitialLoadRef.current = false;
-    if (!hasInitialized && entries.length >= 0) {
-      setHasInitialized(true);
-    }
-  }, [entries, draftEntryId, targetDate, hasInitialized]);
-
-  const markEdited = useCallback((id: string) => {
-    setEditedEntryIds((prev) => {
-      const next = new Set(prev);
-      next.add(id);
+    serverContentsRef.current = nextServerContents;
+    setEntryContents((prev) => {
+      const next: Record<string, string> = {};
+      entries.forEach((entry) => {
+        const serverContent = nextServerContents[entry.id];
+        const local = prev[entry.id];
+        next[entry.id] = local === undefined || local === previousServerContents[entry.id] ? serverContent : local;
+      });
       return next;
     });
-  }, []);
+  }, [entries]);
 
-  const handleEntryChange = useCallback(
-    (id: string, content: string) => {
-      setEntryContents((prev) => ({ ...prev, [id]: content }));
-      // Only mark as edited if content differs from server content
-      const serverEntry = entries.find((e) => e.id === id);
-      if (serverEntry) {
-        const serverContent = serverEntry.content || '';
-        if (content.trim() !== serverContent.trim()) {
-          markEdited(id);
-        } else {
-          // Content matches server, remove from edited set if present
-          setEditedEntryIds((prev) => {
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          });
-        }
-      } else {
-        // No server entry yet, mark as edited
-        markEdited(id);
-      }
-    },
-    [markEdited, entries]
-  );
+  const handleEntryChange = useCallback((id: string, content: string) => {
+    setEntryContents((prev) => ({ ...prev, [id]: content }));
+  }, []);
 
   const handleEntrySave = useCallback(
     async (id: string, content: string, _isManualSave = false, writtenAt?: string) => {
-      const trimmed = content.trim();
-      const isEdited = editedEntryIds.has(id) || writtenAt !== undefined;
-
-      if (!isEdited) {
+      const entry = entriesRef.current.find((e) => e.id === id);
+      if (!entry) {
         return;
       }
+      const trimmed = content.trim();
+      const saver = getSaver(id, entry.date, entry.content || '');
 
       try {
         if (!trimmed) {
+          // Only reachable via a manual save: autosave never fires for empty content
+          await saver.idle();
           await deleteEntry(id);
+          saversRef.current.delete(id);
           await refresh();
           return;
         }
-
-        await updateEntry(id, trimmed, writtenAt);
-
-        setEditedEntryIds((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
+        await saver.save(trimmed, writtenAt);
       } catch (error) {
         console.error('Failed to save entry', error);
       }
     },
-    [deleteEntry, editedEntryIds, refresh, updateEntry]
+    [deleteEntry, getSaver, refresh]
   );
 
   const handleDraftChange = useCallback((content: string) => {
@@ -189,126 +168,60 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   const handleDraftSave = useCallback(
     async (content: string, _isManualSave = false, writtenAt?: string) => {
       const trimmed = content.trim();
-
-      if (!trimmed || isSavingDraftRef.current) {
+      if (!trimmed) {
         return;
       }
-
+      const serverEntry = entriesRef.current.find((e) => e.id === draft.id);
       try {
-        isSavingDraftRef.current = true;
-
-        if (!draftEntryId) {
-          // Store the content we're about to save so we can identify the entry when it's created
-          // This allows us to set pendingDraftEntryIdRef before the entry appears in otherEntries
-          const contentToSave = trimmed;
-          const saved = await createEntry(contentToSave, { fromDraft: true });
-          if (saved) {
-            // Set pending ref and draftEntryId synchronously to prevent duplicate rendering
-            // The ref must be set before React processes the entries state update
-            pendingDraftEntryIdRef.current = saved.id;
-            setDraftEntryId(saved.id);
-            setDraftContent(saved.content || contentToSave);
-            // If writtenAt was provided, update it immediately after creation
-            if (writtenAt) {
-              await updateEntry(saved.id, contentToSave, writtenAt);
-            }
-            // Clear pending ref after a short delay to ensure all renders have completed
-            // We keep it set until draftEntryId state is fully propagated
-            setTimeout(() => {
-              // Only clear if draftEntryId matches (to avoid clearing if state changed)
-              if (pendingDraftEntryIdRef.current === saved.id) {
-                pendingDraftEntryIdRef.current = null;
-              }
-            }, 100);
-            // No refresh needed - createEntry already updates the entries array via setEntries
-          }
-        } else {
-          await updateEntry(draftEntryId, trimmed, writtenAt);
-          setDraftContent(trimmed);
-          // No refresh needed - updateEntry already updates the entries array via setEntries
-        }
+        await getSaver(draft.id, draft.date, serverEntry ? serverEntry.content || '' : null).save(trimmed, writtenAt);
       } catch (error) {
         console.error('Failed to save entry', error);
-        // Clear pending ref on error
-        pendingDraftEntryIdRef.current = null;
-      } finally {
-        isSavingDraftRef.current = false;
       }
     },
-    [createEntry, draftEntryId, updateEntry]
+    [draft, getSaver]
   );
 
   const handleDeleteEntry = useCallback(
     async (id: string) => {
-      try {
-        await deleteEntry(id);
-        // If the deleted entry was the draft entry, clear draft state
-        if (draftEntryId === id) {
-          const nextDraftTimestamp = new Date().toISOString();
-          setDraftEntryId(null);
-          setDraftContent('');
-          setDraftTimestamp(nextDraftTimestamp);
-        }
-        // Refresh to ensure UI is in sync
-        await refresh();
-      } catch (error) {
-        console.error('Failed to delete entry:', error);
-        throw error;
+      // Let an in-flight save land first so it cannot recreate the entry after the delete
+      await saversRef.current.get(id)?.idle();
+      await deleteEntry(id);
+      saversRef.current.delete(id);
+      if (draft.id === id) {
+        setDraft(newDraft(targetDate));
+        setDraftContent('');
       }
+      await refresh();
     },
-    [deleteEntry, draftEntryId, refresh]
+    [deleteEntry, draft.id, refresh, targetDate]
   );
 
-  const draftEntry = draftEntryId ? entries.find((e) => e.id === draftEntryId) : null;
+  const draftEntry = entries.find((e) => e.id === draft.id) ?? null;
   const otherEntries = useMemo(
-    () => {
-      // Use pendingDraftEntryIdRef to prevent entry from appearing in otherEntries before draftEntryId is set
-      const effectiveDraftEntryId = draftEntryId || pendingDraftEntryIdRef.current;
-      // Also filter out any entry that matches the draft content if we're saving (to handle race condition)
-      const filtered = entries.filter((entry) => {
-        if (entry.id === effectiveDraftEntryId) {
-          return false;
-        }
-        // If we're currently saving a draft and this entry matches the draft content, exclude it
-        // This handles the race condition where createEntry updates entries before draftEntryId is set
-        if (!draftEntryId && isSavingDraftRef.current && draftContent.trim() && entry.content.trim() === draftContent.trim()) {
-          return false;
-        }
-        return true;
-      });
-      const sorted = filtered.sort((a, b) => new Date(a.writtenAt).getTime() - new Date(b.writtenAt).getTime());
-      return sorted;
-    },
-    [entries, draftEntryId, draftContent]
+    () =>
+      entries
+        .filter((entry) => entry.id !== draft.id)
+        .sort((a, b) => new Date(a.writtenAt).getTime() - new Date(b.writtenAt).getTime()),
+    [entries, draft.id]
   );
 
-  // Calculate if there are unsaved changes
   const hasUnsavedChanges = useMemo(() => {
-    // Don't show unsaved changes during initial load or before entries are synced
-    if (loading || !hasInitialized) {
+    if (loading) {
       return false;
     }
-
-    // Check if any existing entries have unsaved changes
-    if (editedEntryIds.size > 0) {
+    const serverById = new Map(entries.map((e) => [e.id, (e.content || '').trim()]));
+    const editedExisting = Object.entries(entryContents).some(([id, content]) => {
+      const serverContent = serverById.get(id);
+      return id !== draft.id && serverContent !== undefined && content.trim() !== serverContent;
+    });
+    if (editedExisting) {
       return true;
     }
-
-    // Check draft content
-    if (draftEntryId) {
-      // If draft has an entry ID, compare with server content
-      const serverEntry = entries.find((e) => e.id === draftEntryId);
-      if (serverEntry) {
-        const serverContent = serverEntry.content || '';
-        return draftContent.trim() !== serverContent.trim();
-      }
-    } else {
-      // If no draft entry ID, check if draft has content
-      return draftContent.trim() !== '';
-    }
-
-    return false;
-  }, [loading, hasInitialized, editedEntryIds, draftEntryId, draftContent, entries]);
+    const draftServerContent = serverById.get(draft.id);
+    return draftServerContent === undefined
+      ? draftContent.trim() !== ''
+      : draftContent.trim() !== draftServerContent;
+  }, [loading, entries, entryContents, draft.id, draftContent]);
 
   // Handle metrics save completion - check for incomplete metrics in last 7 days
   const handleMetricsSaveComplete = useCallback(async (savedMetrics: DailyMetrics) => {
@@ -423,7 +336,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
             entry={entry}
             value={entryContents[entry.id] ?? ''}
             onChange={(val) => handleEntryChange(entry.id, val)}
-            onSave={(val, isManual) => handleEntrySave(entry.id, val, isManual)}
+            onSave={(val, isManual, writtenAt) => handleEntrySave(entry.id, val, isManual, writtenAt)}
             onDelete={handleDeleteEntry}
             onTypingChange={(isTypingNow) => handleTypingChange(entry.id, isTypingNow)}
             placeholder="Start writing..."
@@ -433,8 +346,8 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         ))}
 
         <EntryBlock
-          key="draft-entry-block"
-          entry={draftEntry ?? null}
+          key={`draft-${draft.id}`}
+          entry={draftEntry}
           value={draftContent}
           onChange={handleDraftChange}
           onSave={handleDraftSave}
@@ -443,7 +356,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
           placeholder="Start writing..."
           showSeparator={false}
           showSeparatorAbove={otherEntries.length > 0}
-          timestampOverride={draftEntry ? draftEntry.writtenAt : draftTimestamp}
+          timestampOverride={draftEntry ? draftEntry.writtenAt : draft.startedAt}
           autoSaveDelay={1500}
         />
       </div>

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { journalApi } from '../api/journal';
 import { useAuth } from './useAuth';
 import type { JournalEntry } from '../types/journal';
+import { newEntryId } from '../utils/entrySaveQueue';
 
 function getIsoDateOrToday(date?: string) {
   if (date && !Number.isNaN(new Date(date).getTime())) {
@@ -10,20 +11,18 @@ function getIsoDateOrToday(date?: string) {
   return new Date().toISOString().split('T')[0];
 }
 
-export interface UseTodayEntryOptions {
-  /** Called with the new entry id immediately before entries state is updated (e.g. to set a pending-draft ref so the new entry is not shown in otherEntries on the next render). */
-  onEntryCreated?: (id: string) => void;
-}
+// Keep the saving indicator visible long enough to notice, without delaying the save itself
+const MIN_SAVING_INDICATOR_MS = 1000;
 
-export function useTodayEntry(date?: string, options?: UseTodayEntryOptions) {
+export function useTodayEntry(date?: string) {
   const targetDate = getIsoDateOrToday(date);
-  const onEntryCreatedRef = useRef(options?.onEntryCreated);
-  onEntryCreatedRef.current = options?.onEntryCreated;
+  const targetDateRef = useRef(targetDate);
+  targetDateRef.current = targetDate;
 
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const isSavingRef = useRef(false);
+  const inFlightSavesRef = useRef(0);
   const { user } = useAuth();
   const currentUserId = user?.id || null;
   const previousUserIdRef = useRef<string | null>(null);
@@ -40,7 +39,9 @@ export function useTodayEntry(date?: string, options?: UseTodayEntryOptions) {
     setLoading(true);
     try {
       const dayEntries = await journalApi.getByDate(targetDate);
-      setEntries(dayEntries);
+      if (targetDateRef.current === targetDate) {
+        setEntries(dayEntries);
+      }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (!errorMessage.includes('not authenticated')) {
@@ -70,69 +71,70 @@ export function useTodayEntry(date?: string, options?: UseTodayEntryOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId, targetDate]);
 
+  const trackSaving = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
+    const startTime = Date.now();
+    inFlightSavesRef.current += 1;
+    setSaving(true);
+    try {
+      return await work();
+    } finally {
+      const remaining = Math.max(0, MIN_SAVING_INDICATOR_MS - (Date.now() - startTime));
+      window.setTimeout(() => {
+        inFlightSavesRef.current -= 1;
+        if (inFlightSavesRef.current === 0) {
+          setSaving(false);
+        }
+      }, remaining);
+    }
+  }, []);
+
+  // Responses for a date the user has navigated away from must not leak into the current day
+  const upsertLocal = useCallback((saved: JournalEntry) => {
+    if (saved.date !== targetDateRef.current) {
+      return;
+    }
+    setEntries((prev) =>
+      prev.some((e) => e.id === saved.id)
+        ? prev.map((e) => (e.id === saved.id ? saved : e))
+        : [...prev, saved]
+    );
+  }, []);
+
+  /**
+   * Create an entry; pass `id` to make the call idempotent (one is generated otherwise).
+   * `date` defaults to the hook's date; pass it when the caller is bound to a specific day.
+   */
   const createEntry = useCallback(
-    async (content: string, options?: { fromDraft?: boolean }) => {
-      if (isSavingRef.current) {
-        return;
-      }
-      const fromDraft = options?.fromDraft === true;
-      isSavingRef.current = true;
-      const startTime = Date.now();
-      setSaving(true);
+    async (content: string, options?: { id?: string; date?: string; writtenAt?: string }) => {
+      const id = options?.id ?? newEntryId();
+      const date = options?.date ?? targetDate;
       try {
-        const saved = await journalApi.createEntry(targetDate, content);
-        // Set pending draft ref before state update so the next render can exclude this entry from otherEntries (draft only)
-        if (fromDraft) {
-          onEntryCreatedRef.current?.(saved.id);
-        }
-        setEntries((prev) => {
-          if (prev.some((e) => e.id === saved.id)) {
-            return prev;
-          }
-          return [...prev, saved];
-        });
-        
-        // Ensure minimum duration for animation visibility (2s to match animation duration)
-        const elapsed = Date.now() - startTime;
-        const minDuration = 1000;
-        if (elapsed < minDuration) {
-          await new Promise(resolve => setTimeout(resolve, minDuration - elapsed));
-        }
-        
+        const saved = await trackSaving(() =>
+          journalApi.createEntry(date, content, { id, writtenAt: options?.writtenAt })
+        );
+        upsertLocal(saved);
         return saved;
       } catch (error) {
         console.error('Failed to create entry:', error);
         throw error;
-      } finally {
-        setSaving(false);
-        isSavingRef.current = false;
       }
     },
-    [targetDate]
+    [targetDate, trackSaving, upsertLocal]
   );
 
-  const updateEntry = useCallback(async (id: string, content: string, writtenAt?: string) => {
-    const startTime = Date.now();
-    setSaving(true);
-    try {
-      const updated = await journalApi.updateEntry(id, content, writtenAt);
-      setEntries((prev) => prev.map((e) => (e.id === id ? updated : e)));
-      
-      // Ensure minimum duration for animation visibility
-      const elapsed = Date.now() - startTime;
-      const minDuration = 2000;
-      if (elapsed < minDuration) {
-        await new Promise(resolve => setTimeout(resolve, minDuration - elapsed));
+  const updateEntry = useCallback(
+    async (id: string, content: string, writtenAt?: string) => {
+      try {
+        const updated = await trackSaving(() => journalApi.updateEntry(id, content, writtenAt));
+        upsertLocal(updated);
+        return updated;
+      } catch (error) {
+        console.error('Failed to update entry:', error);
+        throw error;
       }
-      
-      return updated;
-    } catch (error) {
-      console.error('Failed to update entry:', error);
-      throw error;
-    } finally {
-      setSaving(false);
-    }
-  }, []);
+    },
+    [trackSaving, upsertLocal]
+  );
 
   const deleteEntry = useCallback(async (id: string) => {
     try {

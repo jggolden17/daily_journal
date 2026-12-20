@@ -12,6 +12,7 @@ from api.services.base_service import BaseService
 from api.services.journal.threads import ThreadsService
 from api.api_schemas.journal.threads import ThreadUpsertSchema
 from api.utils.encryption import get_encryption_service
+from api.db.base_data_manager import DataValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.utils.logger import log
@@ -59,11 +60,15 @@ def populate_create_model(
                 f"Encryption failed - cannot store unencrypted data: {e}"
             ) from e
 
+    # omit a missing id so the model's uuid4 default applies
+    if schema_dict.get("id") is None:
+        schema_dict.pop("id", None)
+    written_at = schema_dict.pop("written_at", None) or current_time
     schema_dict.update(
         {
             "created_at": current_time,
             "updated_at": current_time,
-            "written_at": current_time,
+            "written_at": written_at,
         }
     )
 
@@ -310,12 +315,71 @@ class EntriesService(
         decrypted_entry = self._decrypt_entry(entry)
         return (decrypted_entry, thread)
 
+    async def _get_existing_for_idempotent_create(
+        self, entry_id: uuid.UUID, user_id: uuid.UUID, date: dt.date
+    ) -> DecryptedEntryModel | None:
+        result = await self.get_entry_by_id_with_thread(entry_id)
+        if result is None:
+            return None
+        entry, thread = result
+        # same message for both so a foreign id reveals nothing about its owner
+        if thread.user_id != user_id or thread.date != date:
+            raise DataValidationError(
+                f"Entry id {entry_id} is already in use", code=409
+            )
+        return entry
+
     async def create_entry_with_thread(
-        self, user_id: uuid.UUID, date: dt.date, raw_markdown: str | None = None
+        self,
+        user_id: uuid.UUID,
+        date: dt.date,
+        raw_markdown: str | None = None,
+        entry_id: uuid.UUID | None = None,
+        written_at: dt.datetime | None = None,
     ) -> DecryptedEntryModel:
         """
-        create an entry and upsert the thread for the given date.
+        Create an entry and upsert the thread for the given date.
+
+        With entry_id, creation is idempotent: if that entry already exists for this user and
+        date it is returned unchanged (content is never overwritten by a repeated create).
+        Raises DataValidationError(409) if the id belongs to another user or date.
         """
+        if entry_id is not None:
+            existing = await self._get_existing_for_idempotent_create(
+                entry_id=entry_id, user_id=user_id, date=date
+            )
+            if existing is not None:
+                log.info(f"Idempotent create: entry {entry_id} already exists")
+                return existing
+
+        try:
+            return await self._create_entry_and_thread(
+                user_id=user_id,
+                date=date,
+                raw_markdown=raw_markdown,
+                entry_id=entry_id,
+                written_at=written_at,
+            )
+        except DataValidationError as err:
+            # a concurrent create with the same id won the insert race (add_rows has rolled back)
+            if entry_id is None or err.code != 409:
+                raise
+            existing = await self._get_existing_for_idempotent_create(
+                entry_id=entry_id, user_id=user_id, date=date
+            )
+            if existing is None:
+                raise
+            log.info(f"Idempotent create: entry {entry_id} created concurrently")
+            return existing
+
+    async def _create_entry_and_thread(
+        self,
+        user_id: uuid.UUID,
+        date: dt.date,
+        raw_markdown: str | None,
+        entry_id: uuid.UUID | None,
+        written_at: dt.datetime | None,
+    ) -> DecryptedEntryModel:
         threads_service = ThreadsService(self.session)
         thread_schema = ThreadUpsertSchema(user_id=user_id, date=date)
         threads = await threads_service.upsert(
@@ -330,7 +394,12 @@ class EntriesService(
             raise ValueError(f"Expected exactly one thread, but got {len(threads)}")
         thread = threads[0]
 
-        entry_schema = EntryCreateSchema(thread_id=thread.id, raw_markdown=raw_markdown)
+        entry_schema = EntryCreateSchema(
+            thread_id=thread.id,
+            raw_markdown=raw_markdown,
+            id=entry_id,
+            written_at=written_at,
+        )
         entries = await self.create_with_encryption(schemas=[entry_schema])
 
         if not entries:
@@ -348,8 +417,6 @@ class EntriesService(
         result = await data_manager_inst.get_entry_with_thread(entry_id)
 
         if not result:
-            from api.db.base_data_manager import DataValidationError
-
             raise DataValidationError(
                 f"Entry not found for id {entry_id}",
                 code=404,

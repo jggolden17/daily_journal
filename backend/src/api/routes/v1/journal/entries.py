@@ -271,6 +271,9 @@ async def create_entry_with_thread(
 ) -> SingleItemResponse[EntryWithDateSchema]:
     """
     create an entry and upsert a thread for the given date.
+
+    Pass a client-generated id to make this idempotent: repeating the call returns the
+    existing entry unchanged.
     """
     validate_user_id_authorization(entry_data.user_id, current_user)
     try:
@@ -279,6 +282,8 @@ async def create_entry_with_thread(
             user_id=entry_data.user_id,
             date=entry_data.date,
             raw_markdown=entry_data.raw_markdown,
+            entry_id=entry_data.id,
+            written_at=entry_data.written_at,
         )
 
         stmt = select(ThreadsModel).where(ThreadsModel.id == entry.thread_id)

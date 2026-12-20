@@ -93,14 +93,24 @@ export const journalApi = {
     return response.data.map(mapEntryToFrontend);
   },
 
-  async createEntry(date: string, content: string): Promise<JournalEntry> {
+  /**
+   * Create an entry with a client-chosen id. Idempotent: repeating it with the same id returns the
+   * existing entry unchanged, so retries can never duplicate.
+   */
+  async createEntry(
+    date: string,
+    content: string,
+    options: { id: string; writtenAt?: string }
+  ): Promise<JournalEntry> {
     const user_id = await getUserId();
     const response = await apiClient.post<
       SingleItemResponse<EntryWithDateResponse>
     >('/latest/entries/with-thread', {
+      id: options.id,
       user_id: user_id,
       date: date,
       raw_markdown: content,
+      ...(options.writtenAt ? { written_at: options.writtenAt } : {}),
     });
     
     if (!response.data) {
