@@ -77,10 +77,13 @@ else
     log_info "  > Created backup bucket: $BACKUP_BUCKET"
 fi
 
+# before the lifecycle rule, so months older than 90 days keep one copy
+"${SCRIPT_DIR}/../backup/seed-monthly-backups.sh" "$BACKUP_BUCKET" || { log_error "Seeding monthly backups failed; lifecycle not applied"; exit 1; }
+
 # applied on every run so fixes to the policy reach existing buckets
 LIFECYCLE_CONFIG_FILE="${SCRIPT_DIR}/backup-lifecycle-config.json"
 gsutil lifecycle set "$LIFECYCLE_CONFIG_FILE" "gs://$BACKUP_BUCKET"
-log_info "  > Applied lifecycle policy: delete timestamped backups (backup-*) older than 90 days"
+log_info "  > Applied lifecycle policy: delete daily backups (backup-*) older than 90 days; monthly/ is kept"
 log_info ""
 
 log_info "Setting up backup service account..."

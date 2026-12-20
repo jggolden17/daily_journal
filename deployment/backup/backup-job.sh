@@ -15,6 +15,8 @@ DB_NAME=${DB_NAME:-""}
 GCS_BUCKET=${GCS_BUCKET:-""}
 BACKUP_FILE_NAME="latest-backup.sql.gz"
 TIMESTAMPED_BACKUP_NAME="backup-$(date +%Y-%m-%d-%H%M%S).sql.gz"
+# first good backup of each month, kept beyond the 90-day lifecycle rule (which only matches backup-*)
+MONTHLY_BACKUP_NAME="monthly/backup-${TIMESTAMPED_BACKUP_NAME:7:7}.sql.gz"
 STATUS_OBJECT="status/last-run.json"
 # refuse to replace latest-backup with a dump this much smaller (percent); small shrinks are normal after deletes
 MAX_SHRINK_PERCENT=${MAX_SHRINK_PERCENT:-50}
@@ -136,6 +138,17 @@ log_info "Updating latest backup..."
 if ! gsutil cp "gs://$GCS_BUCKET/$TIMESTAMPED_BACKUP_NAME" "gs://$GCS_BUCKET/$BACKUP_FILE_NAME"; then
     log_error "Failed to update latest backup"
     exit 1
+fi
+
+# after the shrink check, so a suspicious dump never becomes the month's copy
+if ! gsutil -q stat "gs://$GCS_BUCKET/$MONTHLY_BACKUP_NAME"; then
+    log_info "Saving monthly copy: $MONTHLY_BACKUP_NAME"
+    if ! gsutil cp -n "gs://$GCS_BUCKET/$TIMESTAMPED_BACKUP_NAME" "gs://$GCS_BUCKET/$MONTHLY_BACKUP_NAME"; then
+        MESSAGE="Backup saved, but copying it to ${MONTHLY_BACKUP_NAME} failed; the next run will retry."
+        log_warn "$MESSAGE"
+        write_status "warning" "$MESSAGE" "$TIMESTAMPED_BACKUP_NAME"
+        exit 2
+    fi
 fi
 
 write_status "success" "Backup completed" "$TIMESTAMPED_BACKUP_NAME"

@@ -17,6 +17,8 @@ class BackupStatusSchema(BaseModel):
     last_backup_size_bytes: int | None = None
     backup_count: int = 0
     total_size_bytes: int = 0
+    monthly_count: int = 0
+    oldest_monthly_month: str | None = None
     last_run_status: str | None = None
     last_run_at: dt.datetime | None = None
     last_run_message: str | None = None

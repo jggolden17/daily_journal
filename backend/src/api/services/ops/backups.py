@@ -12,6 +12,8 @@ from api.api_schemas.ops.backups import BackupStatusSchema
 from api.utils.logger import log
 
 BACKUP_PREFIX = "backup-"
+# one per month, kept past the 90-day lifecycle rule on backup-*
+MONTHLY_PREFIX = "monthly/backup-"
 LAST_RUN_OBJECT = "status/last-run.json"
 # the job runs daily at 02:00 UTC; allow one missed run's worth of slack
 STALE_AFTER = dt.timedelta(hours=36)
@@ -34,6 +36,8 @@ class LastRun:
 class BackupStatusSource(Protocol):
     def list_backups(self) -> list[BackupObject]: ...
 
+    def list_monthly_backups(self) -> list[BackupObject]: ...
+
     def read_last_run(self) -> LastRun | None: ...
 
 
@@ -44,10 +48,15 @@ class GcsBackupStatusSource:
         self._bucket_name = bucket_name
 
     def list_backups(self) -> list[BackupObject]:
-        client = Client()
+        return self._list(prefix=BACKUP_PREFIX)
+
+    def list_monthly_backups(self) -> list[BackupObject]:
+        return self._list(prefix=MONTHLY_PREFIX)
+
+    def _list(self, *, prefix: str) -> list[BackupObject]:
         return [
             BackupObject(name=blob.name, size_bytes=blob.size or 0, updated=blob.updated)
-            for blob in client.list_blobs(self._bucket_name, prefix=BACKUP_PREFIX)
+            for blob in Client().list_blobs(self._bucket_name, prefix=prefix)
         ]
 
     def read_last_run(self) -> LastRun | None:
@@ -72,12 +81,17 @@ def parse_last_run(raw: str) -> LastRun | None:
 def summarise_backups(
     *,
     backups: list[BackupObject],
+    monthly: list[BackupObject],
     last_run: LastRun | None,
     now: dt.datetime,
 ) -> BackupStatusSchema:
     """Turn bucket contents into a status for the app."""
     stale_hours = int(STALE_AFTER.total_seconds() // 3600)
+    # names sort chronologically: monthly/backup-YYYY-MM.sql.gz
+    oldest_monthly = min(monthly, key=lambda b: b.name).name if monthly else None
     run_fields = {
+        "monthly_count": len(monthly),
+        "oldest_monthly_month": oldest_monthly.removeprefix(MONTHLY_PREFIX)[:7] if oldest_monthly else None,
         "last_run_status": last_run.status if last_run else None,
         "last_run_at": last_run.finished_at if last_run else None,
         "last_run_message": last_run.message if last_run else None,
@@ -94,7 +108,7 @@ def summarise_backups(
         "last_backup_object": latest.name,
         "last_backup_size_bytes": latest.size_bytes,
         "backup_count": len(backups),
-        "total_size_bytes": sum(b.size_bytes for b in backups),
+        "total_size_bytes": sum(b.size_bytes for b in backups) + sum(b.size_bytes for b in monthly),
         **run_fields,
     }
 
@@ -120,10 +134,11 @@ async def get_backup_status(*, source: BackupStatusSource | None, now: dt.dateti
         )
     try:
         backups = await run_in_threadpool(source.list_backups)
+        monthly = await run_in_threadpool(source.list_monthly_backups)
         last_run = await run_in_threadpool(source.read_last_run)
     except (GoogleAPIError, GoogleAuthError) as err:
         log.warning(f"Could not read backup bucket: {type(err).__name__}")
         return BackupStatusSchema(
             state="unavailable", message=f"Could not read backup bucket ({type(err).__name__})", stale_after_hours=stale_hours
         )
-    return summarise_backups(backups=backups, last_run=last_run, now=now)
+    return summarise_backups(backups=backups, monthly=monthly, last_run=last_run, now=now)

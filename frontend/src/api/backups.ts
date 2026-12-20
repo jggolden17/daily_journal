@@ -11,6 +11,8 @@ export interface BackupStatus {
   lastBackupSizeBytes: number | null;
   backupCount: number;
   totalSizeBytes: number;
+  monthlyCount: number;
+  oldestMonthlyMonth: string | null;
   lastRunStatus: string | null;
   lastRunAt: string | null;
   lastRunMessage: string | null;
@@ -26,6 +28,8 @@ interface BackupStatusResponse {
     last_backup_size_bytes: number | null;
     backup_count: number;
     total_size_bytes: number;
+    monthly_count: number;
+    oldest_monthly_month: string | null;
     last_run_status: string | null;
     last_run_at: string | null;
     last_run_message: string | null;
@@ -44,6 +48,8 @@ export const backupsApi = {
       lastBackupSizeBytes: data.last_backup_size_bytes,
       backupCount: data.backup_count,
       totalSizeBytes: data.total_size_bytes,
+      monthlyCount: data.monthly_count,
+      oldestMonthlyMonth: data.oldest_monthly_month,
       lastRunStatus: data.last_run_status,
       lastRunAt: data.last_run_at,
       lastRunMessage: data.last_run_message,

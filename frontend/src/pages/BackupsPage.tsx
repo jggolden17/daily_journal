@@ -26,6 +26,11 @@ function formatWhen(iso: string | null): string {
   return `${date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} (${ago})`;
 }
 
+function formatMonth(month: string | null): string {
+  if (!month) return '–';
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4 py-2 border-b border-gray-100 text-sm">
@@ -64,13 +69,15 @@ export function BackupsPage() {
           <p className="text-sm text-gray-600 mb-4">{status.message}</p>
           <Row label="Last backup" value={formatWhen(status.lastBackupAt)} />
           <Row label="Size" value={formatBytes(status.lastBackupSizeBytes)} />
-          <Row label="Backups kept" value={`${status.backupCount} (${formatBytes(status.totalSizeBytes)})`} />
+          <Row label="Daily copies" value={`${status.backupCount} (last 90 days)`} />
+          <Row label="Monthly copies" value={status.monthlyCount ? `${status.monthlyCount} (since ${formatMonth(status.oldestMonthlyMonth)})` : '–'} />
+          <Row label="Total stored" value={formatBytes(status.totalSizeBytes)} />
           <Row label="Last run" value={status.lastRunStatus ? `${status.lastRunStatus}, ${formatWhen(status.lastRunAt)}` : '–'} />
           {status.lastRunMessage && status.lastRunStatus !== 'success' && status.lastRunMessage !== status.message && (
             <Row label="Last run message" value={status.lastRunMessage} />
           )}
           <p className="text-xs text-gray-400 mt-4">
-            Daily at 02:00 UTC to Cloud Storage, outside the database provider. Stale after {status.staleAfterHours} h.
+            Daily at 02:00 UTC to Cloud Storage, outside the database provider. Daily copies are kept 90 days, plus the first of each month indefinitely. Stale after {status.staleAfterHours} h.
           </p>
         </>
       )}
