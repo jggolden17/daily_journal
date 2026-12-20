@@ -1,6 +1,8 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatDisplayDate, getPreviousDay, getNextDay } from '../../utils/dateFormatting';
+import { formatDisplayDate } from '../../utils/dateFormatting';
+import { nextStop, previousStop, stopPath, type Stop } from '../../utils/journalSequence';
+import { formatMonthName, formatShortRange } from '../../utils/reflectionDates';
 import { CalendarPopup } from '../calendar/CalendarPopup';
 import { SyncIcon } from '../ui/SyncIcon';
 import type { SyncStatus } from '../../sync';
@@ -15,29 +17,33 @@ export interface ShelfToggle {
 }
 
 interface DateHeaderProps {
-  currentDate: string; // YYYY-MM-DD format
+  /** The day, week or month shown; the arrows go to the stops either side of it. */
+  stop: Stop;
   syncStatus?: SyncStatus;
   hasUnsavedChanges?: boolean;
   /** Today's page only: the chevron that opens the status shelf. */
   shelf?: ShelfToggle;
 }
 
-export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false, shelf }: DateHeaderProps) {
+function stopTitle(stop: Stop): string {
+  if (stop.kind === 'day') return formatDisplayDate(stop.date);
+  const year = stop.endDate.slice(0, 4);
+  if (stop.kind === 'week') return `Week · ${formatShortRange(stop.startDate, stop.endDate)} ${year}`;
+  return `${formatMonthName(stop.startDate)} ${year}`;
+}
+
+const KIND_LABEL = { week: 'Weekly reflection', month: 'Monthly reflection' } as const;
+
+export function DateHeader({ stop, syncStatus, hasUnsavedChanges = false, shelf }: DateHeaderProps) {
   const navigate = useNavigate();
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const dateButtonRef = useRef<HTMLButtonElement>(null);
 
-  const formattedDate = formatDisplayDate(currentDate);
+  const formattedDate = stopTitle(stop);
+  const calendarDate = stop.kind === 'day' ? stop.date : stop.startDate;
 
-  const handlePreviousDay = () => {
-    const previous = getPreviousDay(currentDate);
-    navigate(`/day/${previous}`);
-  };
-
-  const handleNextDay = () => {
-    const next = getNextDay(currentDate);
-    navigate(`/day/${next}`);
-  };
+  const handlePreviousDay = () => navigate(stopPath(previousStop(stop)));
+  const handleNextDay = () => navigate(stopPath(nextStop(stop)));
 
   const handleDateClick = () => {
     setIsCalendarOpen(true);
@@ -53,7 +59,7 @@ export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false,
         <MenuButton className="mt-0.5" />
         {/* Date and arrows section */}
         <div className="flex flex-col items-start gap-1">
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {/* Date display - clickable */}
             <button
               ref={dateButtonRef}
@@ -64,6 +70,11 @@ export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false,
             >
               {formattedDate}
             </button>
+            {stop.kind !== 'day' && (
+              <span className="ml-1 rounded-full border border-jade-200 bg-jade-100 px-2 py-px text-[11px] font-semibold text-jade-600 whitespace-nowrap">
+                {KIND_LABEL[stop.kind]}
+              </span>
+            )}
             {shelf && (
               <button
                 type="button"
@@ -86,7 +97,7 @@ export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false,
               onClick={handlePreviousDay}
               className="p-1.5 hover:bg-gray-100 rounded transition-colors"
               type="button"
-              aria-label="Previous day"
+              aria-label="Previous"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -102,7 +113,7 @@ export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false,
               onClick={handleNextDay}
               className="p-1.5 hover:bg-gray-100 rounded transition-colors"
               type="button"
-              aria-label="Next day"
+              aria-label="Next"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -127,7 +138,7 @@ export function DateHeader({ currentDate, syncStatus, hasUnsavedChanges = false,
       <CalendarPopup
         isOpen={isCalendarOpen}
         onClose={handleCloseCalendar}
-        selectedDate={currentDate}
+        selectedDate={calendarDate}
       />
     </>
   );

@@ -2,6 +2,7 @@ import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { TodayPage } from './pages/TodayPage';
 import { DayPage } from './pages/DayPage';
+import { MonthStopPage, WeekStopPage } from './pages/ReflectionStopPage';
 import { OverviewPage } from './pages/metrics/OverviewPage';
 import { SleepPage } from './pages/metrics/SleepPage';
 import { PatternsPage } from './pages/metrics/PatternsPage';
@@ -73,6 +74,26 @@ function App() {
             <ProtectedRoute>
               <AppLayout>
                 <DayPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/week/:start"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <WeekStopPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/month/:month"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <MonthStopPage />
               </AppLayout>
             </ProtectedRoute>
           }

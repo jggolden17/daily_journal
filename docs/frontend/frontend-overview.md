@@ -27,7 +27,9 @@ Under `src/`:
 - **TodayPage / DayPage** wrap **JournalDayView**: the day's entries, the collapsible "today" shelf (check-ins, reflections due, a prompt), the check-in sheet and the + button (tap: new entry; double tap: metrics pop-up).
 - **CalendarPage** (`/calendar`): month and week views marking each day written / ratings / sleep known, with reflection rows; the home page on wide screens.
 - **PromptsPage** (`/prompts`): built-in and own prompts by category (server-side, `api/prompts.ts`); `?filter=` preselects a category. **PromptSheet** opens a prompt into a new entry (`?prompt=<id>` on a day).
-- **ReflectionsPage / ReflectionView**: weekly and monthly reflections, a look back at the period, carry-forward items and per-device heading templates.
+- **ReflectionsPage / ReflectionView**: weekly and monthly reflections, a look back at the period, carry-forward items and per-device heading templates. In the look back, a day (or, on a month, a week) opens in place, read-only, instead of navigating away.
+- **WeekStopPage / MonthStopPage** (`/week/:start`, `/month/YYYY-MM`): a reflection read back between the days, with the day header, so the arrows run through it. Order (`utils/journalSequence.ts`, as in the calendar): a week after its Sunday; a month after the week holding its last day.
+- **Period volatility** (`utils/periodVolatility.ts`): the mean of recorded daily volatility and the day-to-day swing in mood (RMSSD mapped to 1–7), shown on both reflection views.
 - **Metrics** (`/metrics`, `/metrics/sleep`, `/metrics/patterns`), sharing a range control (7d to All, Custom; kept for the session) and `useMetricDays`, which merges metrics with Fitbit days:
   - **OverviewPage**: one chart at a time (chips on a phone, tiles with last-30-day figures on desktop): mood with swing shading, sleep windows, productivity (both / paid / personal), activity with steps and time working out, resting HR, HRV.
   - **SleepPage**: last night (the phone default), then sleep windows, hours of sleep, sleep quality or quality-adjusted sleep, and the Fitbit stage chart.
@@ -40,7 +42,7 @@ Under `src/`:
 ### Components
 
 #### Layout
-- **AppLayout**, **NavDrawer** (menu button opens a drawer; closes on navigation), **PageHeader**, **DateHeader** (date navigation, calendar popup, sync status).
+- **AppLayout**, **NavDrawer** (menu button opens a drawer; closes on navigation), **PageHeader**, **DateHeader** (day/week/month navigation in journal order, calendar popup, sync status).
 
 #### Loading
 - **TreeLoader**: a looping line-drawn tree, shown after 300 ms. `index.html` draws the same tree until React mounts (slow networks, Cloud Run cold starts); keep the two in step.
@@ -59,7 +61,7 @@ Hooks wrap data fetching (`useAuth`, `useTodayEntry`, `useMetrics`, `useMetricDa
 
 ## Routing
 
-React Router with HashRouter. Public: `/login`. Protected (redirect to `/login`): `/` (today), `/day/:date`, `/calendar`, `/prompts`, `/reflections`, `/reflections/view`, `/metrics`, `/metrics/sleep`, `/metrics/patterns`, `/metrics/grid`, `/settings` and `/settings/:tab` (`/backups` and `/issues` redirect there).
+React Router with HashRouter. Public: `/login`. Protected (redirect to `/login`): `/` (today), `/day/:date`, `/week/:start`, `/month/:month`, `/calendar`, `/prompts`, `/reflections`, `/reflections/view`, `/metrics`, `/metrics/sleep`, `/metrics/patterns`, `/metrics/grid`, `/settings` and `/settings/:tab` (`/backups` and `/issues` redirect there).
 
 ## State Management
 
