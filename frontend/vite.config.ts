@@ -83,13 +83,15 @@ export default defineConfig({
   // This ensures assets load correctly from any path
   base: process.env.VITE_BASE_PATH || './',
   server: {
-    port: 3000,
+    // FRONTEND_PORT / BACKEND_PORT come from .worktree.env when several worktrees run at once
+    port: Number(process.env.FRONTEND_PORT) || 3000,
+    strictPort: Boolean(process.env.FRONTEND_PORT),
     host: '0.0.0.0',
     proxy: {
       '/api': {
-        target: process.env.VITE_API_BACKEND_URL?.includes('backend:') 
-          ? 'http://backend:8000' 
-          : 'http://localhost:8000',
+        target: process.env.VITE_API_BACKEND_URL?.includes('backend:')
+          ? 'http://backend:8000'
+          : `http://localhost:${process.env.BACKEND_PORT || 8000}`,
         changeOrigin: true,
       },
     },

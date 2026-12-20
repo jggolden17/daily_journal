@@ -15,6 +15,7 @@ Personal journal web app (single user, zero-cost deployment on GCP). Replaces a 
 - Frontend: `cd frontend && npm run dev | build | lint`. `build` runs `tsc`, so use it as the type check.
 - Backend: `cd backend && poetry run pytest`. Migrations: `poetry run alembic revision --autogenerate -m "..."` then `alembic upgrade head`. Always review the generated migration.
 - See `docs/getting-started.md` for local auth bypass ("local mode").
+- Parallel worktrees: run `containerisation/worktree-env.sh <slot 1-9>` in each, then `set -a; source .worktree.env; set +a` before pytest/alembic/`npm run dev`. Gives each worktree its own ports, compose project and database (`docs/getting-started.md`, "Parallel worktrees").
 
 ## Working agreements
 
