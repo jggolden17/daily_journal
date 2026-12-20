@@ -121,7 +121,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   }, []);
 
   const handleEntrySave = useCallback(
-    async (id: string, content: string, _isManualSave = false, writtenAt?: string) => {
+    async (id: string, content: string, _isManualSave?: boolean, writtenAt?: string) => {
       const entry = entriesRef.current.find((e) => e.id === id);
       if (!entry) {
         return;
@@ -163,7 +163,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
   }, []);
 
   const handleDraftSave = useCallback(
-    async (content: string, _isManualSave = false, writtenAt?: string) => {
+    async (content: string, _isManualSave?: boolean, writtenAt?: string) => {
       const trimmed = content.trim();
       if (!trimmed) {
         return;

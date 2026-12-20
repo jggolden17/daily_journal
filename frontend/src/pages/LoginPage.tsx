@@ -1,14 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { GoogleLogin } from '@react-oauth/google';
+import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { useAuth } from '../hooks/useAuth';
 import { MOCK_GOOGLE_ID_TOKEN } from '../api/auth';
-
-declare global {
-  interface Window {
-    google: any;
-  }
-}
 
 const isLocalEnvironment = !import.meta.env.PROD;
 
@@ -25,7 +19,7 @@ export function LoginPage() {
     setLoading(false);
   }, [location.pathname]);
 
-  const handleGoogleSuccess = async (credentialResponse: any) => {
+  const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
     setLoading(true);
     setError(null);
     
