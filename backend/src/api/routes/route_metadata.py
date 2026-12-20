@@ -32,4 +32,8 @@ tags_metadata = [
         "name": "Issues",
         "description": "Operations with issues",
     },
+    {
+        "name": "Prompts",
+        "description": "Operations with writing prompts and end-of-day questions",
+    },
 ]
