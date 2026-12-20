@@ -13,142 +13,53 @@ The frontend is built with **React** and **TypeScript**, using a component-based
 - **Types** - TypeScript type definitions
 
 ## Project Structure
-(note: may be out of date, re-gen with: ` tree -L 5 -I 'node_modules|__pycache__|.git'`)
-```
-.
-├── containerisation
-│   └── Dockerfile
-├── dist
-│   ├── assets
-│   │   ├── index-C9zcfANL.css
-│   │   └── index-Dx1gVMDM.js
-│   └── index.html
-├── index.html
-├── package-lock.json
-├── package.json
-├── postcss.config.js
-├── public
-├── src
-│   ├── App.tsx
-│   ├── api
-│   │   ├── auth.ts
-│   │   ├── client.ts
-│   │   ├── journal.ts
-│   │   ├── metrics.ts
-│   │   └── threads.ts
-│   ├── components
-│   │   ├── calendar
-│   │   │   └── CalendarPopup.tsx
-│   │   ├── editor
-│   │   │   ├── EntryBlock.tsx
-│   │   │   ├── JournalEntryCard.tsx
-│   │   │   ├── MarkdownPreview.tsx
-│   │   │   └── TipTapEditor.tsx
-│   │   ├── layout
-│   │   │   ├── AppLayout.tsx
-│   │   │   ├── BurgerMenu.tsx
-│   │   │   └── DateHeader.tsx
-│   │   ├── metrics
-│   │   │   ├── ColoredScaleSelect.tsx
-│   │   │   ├── MetricsChart.tsx
-│   │   │   ├── MetricsIconButton.tsx
-│   │   │   ├── MetricsPopup.tsx
-│   │   │   └── MetricsSlider.tsx
-│   │   └── ui
-│   │       ├── SyncIcon.tsx
-│   │       └── Toast.tsx
-│   ├── hooks
-│   │   ├── useAuth.ts
-│   │   ├── useMetrics.ts
-│   │   └── useTodayEntry.ts
-│   ├── index.css
-│   ├── main.tsx
-│   ├── pages
-│   │   ├── DayPage.tsx
-│   │   ├── JournalDayView.tsx
-│   │   ├── LoginPage.tsx
-│   │   ├── MetricsPage.tsx
-│   │   └── TodayPage.tsx
-│   ├── types
-│   │   ├── journal.ts
-│   │   └── metrics.ts
-│   ├── utils
-│   │   ├── dateFormatting.ts
-│   │   └── entryMarkers.ts
-│   └── vite-env.d.ts
-├── tailwind.config.js
-├── tsconfig.json
-├── tsconfig.node.json
-└── vite.config.ts
-```
+
+Under `src/`:
+- `pages/`: one per route; `pages/metrics/` holds Overview, Sleep and Patterns.
+- `components/`: by area (`layout`, `today`, `checkin`, `fab`, `calendar`, `prompts`, `reflections`, `settings`, `metrics` with `overview/`, `sleep/`, `patterns/`, `charts`, `loading`, `editor`, `ui`).
+- `hooks/`, `api/` (one module per backend area), `types/`, `utils/` (pure logic, most with vitest tests), `sync/` (offline outbox, ADR-005).
+- `theme.ts`: the palette and chart colour tokens; `tailwind.config.js` has the same palette as `jade-*`, `pebble`, `mist`.
 
 ## Key Components
 
 ### Pages
 
-- **TodayPage** - Main page for creating and viewing today's entries (wraps JournalDayView)
-- **DayPage** - Page for viewing and editing entries for a specific date (wraps JournalDayView)
-- **JournalDayView** - Core component for displaying and managing journal entries for a given date. Handles entry creation, editing, deletion, and metrics integration
-- **MetricsPage** - View and analyze daily metrics over time with charts and date range selection
-- **MetricsGridPage** - Spreadsheet-style editor for metrics (`/metrics/grid`): rows are days, columns are metrics
-- **LoginPage** - Google Sign-In authentication page
+- **TodayPage / DayPage** wrap **JournalDayView**: the day's entries, the collapsible "today" shelf (check-ins, reflections due, a prompt), the check-in sheet and the + button (tap: new entry; double tap: metrics pop-up).
+- **CalendarPage** (`/calendar`): month and week views marking each day written / ratings / sleep known, with reflection rows; the home page on wide screens.
+- **PromptsPage** (`/prompts`): built-in and own prompts by category (server-side, `api/prompts.ts`); `?filter=` preselects a category. **PromptSheet** opens a prompt into a new entry (`?prompt=<id>` on a day).
+- **ReflectionsPage / ReflectionView**: weekly and monthly reflections, a look back at the period, carry-forward items and per-device heading templates.
+- **Metrics** (`/metrics`, `/metrics/sleep`, `/metrics/patterns`), sharing a range control (7d to All, Custom; kept for the session) and `useMetricDays`, which merges metrics with Fitbit days:
+  - **OverviewPage**: one chart at a time (chips on a phone, tiles with last-30-day figures on desktop): mood with swing shading, sleep windows, productivity (both / paid / personal), activity with steps and time working out, resting HR, HRV.
+  - **SleepPage**: last night (the phone default), then sleep windows, hours of sleep, sleep quality or quality-adjusted sleep, and the Fitbit stage chart.
+  - **PatternsPage**: a 12-month calendar per metric and "this month vs" a chosen period.
+  Charts are hand-drawn SVG (`components/metrics/overview/chartKit`, `chartGeometry`, `useDayPointer`): hover or tap a day for its values, tap again to open it.
+- **MetricsGridPage** (`/metrics/grid`): spreadsheet-style editor, see below.
+- **SettingsPage** (`/settings/:tab`): General (check-in times, paid productivity at weekends, Fitbit status, sign out), Backups, Issues.
+- **LoginPage**: Google Sign-In.
 
 ### Components
 
 #### Layout
-- **AppLayout** - Main application layout with navigation and conditional styling based on route
-- **BurgerMenu** - Slide-out navigation menu that appears on mouse proximity to left edge, includes navigation links and logout
-- **DateHeader** - Date display with previous/next navigation arrows, calendar popup trigger, and sync status indicator
+- **AppLayout**, **NavDrawer** (menu button opens a drawer; closes on navigation), **PageHeader**, **DateHeader** (date navigation, calendar popup, sync status).
+
+#### Loading
+- **TreeLoader**: a looping line-drawn tree, shown after 300 ms. `index.html` draws the same tree until React mounts (slow networks, Cloud Run cold starts); keep the two in step.
 
 #### Editor
 - **EntryBlock** - Individual journal entry block component that wraps TipTapEditor, handles timestamps, separators, and auto-save (the only debounce; a pending save is flushed on unmount and when the tab is hidden)
 - **TipTapEditor** - WYSIWYG markdown editor built on TipTap, converts between markdown and HTML, supports keyboard shortcuts (Cmd/Ctrl+Enter to save)
 - **MarkdownPreview** - Rendered markdown preview component
 
-#### Calendar
-- **CalendarPopup** - Modal popup calendar showing which days have entries, allows navigation to specific dates
+#### Metrics input
+- **MetricsPopup** (multi-page daily metrics), **MetricsSlider** / **RatingButtons** (1–7, with an (i) button: `MetricInfoButton`, wording in `utils/metricInfo.ts`), **MetricsGrid** (TanStack Table plus our own selection, keyboard, edit and clipboard layer).
 
-#### Metrics
-- **MetricsChart** - Charts for visualizing metrics over time using Recharts
-- **MetricsPopup** - Multi-page modal popup for entering daily metrics (sleep, productivity, activity, mood)
-- **MetricsSlider** - Color-coded slider component for metric input (1-7 scale)
-- **MetricsIconButton** - Floating action button to open metrics popup
-- **ColoredScaleSelect** - Color-coded scale selector for metrics
-- **MetricsGrid** - The grid behind MetricsGridPage: TanStack Table for rows/columns plus our own selection, keyboard, edit and clipboard layer
+### Hooks and API client
 
-#### UI
-- **SyncIcon** - Visual indicator showing sync status (saving, unsaved changes, synced)
-- **Toast** - Toast notification component
-
-### Hooks
-
-Custom hooks encapsulate data fetching and state management:
-
-- **useAuth** - Authentication state and Google Sign-In integration
-- **useTodayEntry** - Fetch and manage journal entries for a specific date (create, update, delete, refresh)
-- **useMetrics** - Fetch and manage daily metrics for a specific date, includes save functionality
-
-### API Client
-
-The API client (`src/api/`) provides typed functions for backend communication:
-
-- **client.ts** - Base HTTP client configuration
-- **auth.ts** - Authentication endpoints
-- **journal.ts** - Journal entry endpoints
-- **metrics.ts** - Metrics endpoints
-- **threads.ts** - Thread endpoints
+Hooks wrap data fetching (`useAuth`, `useTodayEntry`, `useMetrics`, `useMetricDays`, `usePrompts`, `useReflections`, `useCalendarRange`, `useDayStatus`). `src/api/` has one typed module per backend area on top of `client.ts`.
 
 ## Routing
 
-Routing is handled by **React Router** with HashRouter:
-
-- `/login` - Login page (public, redirects to home if authenticated)
-- `/` - Today page (protected, redirects to login if not authenticated)
-- `/day/:date` - Specific day page (protected)
-- `/metrics` - Metrics view (protected)
-- `/metrics/grid` - Metrics editing grid (protected)
-
-Protected routes require authentication and redirect to `/login` if not authenticated. The calendar is accessed via a popup from the DateHeader component rather than a dedicated route.
+React Router with HashRouter. Public: `/login`. Protected (redirect to `/login`): `/` (today), `/day/:date`, `/calendar`, `/prompts`, `/reflections`, `/reflections/view`, `/metrics`, `/metrics/sleep`, `/metrics/patterns`, `/metrics/grid`, `/settings` and `/settings/:tab` (`/backups` and `/issues` redirect there).
 
 ## State Management
 
@@ -161,9 +72,8 @@ No external state management library is used - React's built-in state management
 
 ## Styling
 
-- **Tailwind CSS** - Utility-first CSS framework
-- **Tailwind Typography** - For markdown content styling
-- Custom CSS in `index.css` for global styles
+- **Tailwind CSS** with the green palette (`jade-*`; accent `#404E3B`, i.e. `jade-600`), white background, grey text. Chart colours come from `theme.ts`.
+- **Tailwind Typography** for markdown content; custom CSS in `index.css`.
 
 ## TypeScript
 
@@ -217,7 +127,7 @@ Key dependencies:
 - `marked` - Markdown to HTML conversion
 - `turndown` - HTML to Markdown conversion
 - `react-markdown` - Markdown rendering (for preview)
-- `recharts` - Chart library for metrics
+- `recharts` - still a dependency; the metrics charts are hand-drawn SVG
 - `@tanstack/react-table` - Headless table for the metrics grid
 - `@react-oauth/google` - Google Sign-In integration
 - `vite` - Build tool and dev server
@@ -247,12 +157,8 @@ See `package.json` for the complete list of dependencies.
 
 ### Metrics
 
-- Track daily metrics: sleep (quality, duration, times), productivity (paid/personal), physical activity, and overall mood
-- Multi-page popup interface for metric entry
-- Color-coded sliders (1-7 scale) for metric input
-- Historical metrics visualization with date range selection
-- Charts and graphs using Recharts
-- Average calculations displayed for selected date ranges
+- Daily metrics: sleep (times, quality, naps, out of bed), productivity (paid/personal), physical activity, mood and mood volatility; entered in the pop-up, the check-in sheet or the grid.
+- Charts on Overview, Sleep and Patterns (see Pages). Fitbit figures (steps, workouts, sleep stages, resting HR, HRV) appear only when the health store is connected.
 - Editing grid (Metrics page → Edit in bulk), see [ADR-006](../ADRs/adr-006-metrics-grid.md):
   - Edit inline (type, Enter/F2, double-click, or tap a selected cell on a phone); arrows/Tab/Enter move, Esc cancels, Delete clears the selection (saved as null).
   - Copy and paste TSV (Excel, Google Sheets). One copied cell fills the selection. Blank pasted cells leave the stored value alone: only Delete or emptying a cell in the editor clears.
@@ -264,8 +170,4 @@ See `package.json` for the complete list of dependencies.
 
 ### Calendar
 
-- Popup calendar accessible from DateHeader
-- Visual calendar showing days with entries (green indicator)
-- Click to navigate to specific dates
-- Month navigation with previous/next controls
-- Highlights current date and selected date
+- The calendar page marks each day written / ratings / sleep known and shows whether each week's and month's reflection is read, due or missed; the popup from the DateHeader still jumps to a date.
