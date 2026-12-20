@@ -296,21 +296,16 @@ class EntriesService(
             has_entry = entry_count > 0
             has_metrics = row.metrics_id is not None
 
-            # Check if sleep metrics are present (all three fields)
-            has_sleep_metrics = (
-                has_metrics
-                and row.awoke_at is not None
-                and row.asleep_by is not None
-                and row.sleep_quality is not None
-            )
-
-            # Check if metrics are complete (sleep metrics + overall_mood)
-            has_complete_metrics = has_sleep_metrics and row.overall_mood is not None
+            # F6 levels: (1) sleep known, from Fitbit or typed; (2) rated; writing (has_entry) is separate.
+            has_sleep_metrics = has_metrics and row.awoke_at is not None and row.asleep_by is not None
+            has_rating = has_metrics and row.sleep_quality is not None and row.overall_mood is not None
+            has_complete_metrics = has_sleep_metrics and has_rating
 
             calendar_data[date] = {
                 "has_entry": has_entry,
                 "has_metrics": has_metrics,
                 "has_sleep_metrics": has_sleep_metrics,
+                "has_rating": has_rating,
                 "has_complete_metrics": has_complete_metrics,
             }
 

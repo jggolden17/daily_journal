@@ -86,6 +86,7 @@ class CalendarEntrySchema(BaseModel):
     has_entry: bool = Field(serialization_alias="hasEntry")
     has_metrics: bool = Field(serialization_alias="hasMetrics", default=False)
     has_sleep_metrics: bool = Field(serialization_alias="hasSleepMetrics", default=False)
+    has_rating: bool = Field(serialization_alias="hasRating", default=False)
     has_complete_metrics: bool = Field(serialization_alias="hasCompleteMetrics", default=False)
 
     class Config:

@@ -1,0 +1,95 @@
+import datetime as dt
+
+from fastapi import APIRouter, HTTPException, Query, status
+
+from api.api_schemas.generic import SingleItemResponse
+from api.api_schemas.health.health_data import (
+    HealthDailySchema,
+    HealthDaySchema,
+    HealthFillSchema,
+    HealthSyncSchema,
+)
+from api.db.database import DBSessionDep
+from api.middleware.auth import CurrentUser
+from api.routes.route_prefix import HEALTH_DATA_URL
+from api.services.health.fill import HealthFillService
+from api.services.health.reader import HealthReader, is_health_user
+from api.utils.utils import create_response
+
+router = APIRouter(prefix="/" + HEALTH_DATA_URL)
+
+# Long ranges are the fill job's work (api.jobs.health_fill), not a request's.
+_MAX_FILL_DAYS = 31
+_MAX_READ_DAYS = 3660
+
+
+def _check_range(start_date: dt.date, end_date: dt.date, max_days: int) -> None:
+    if end_date < start_date or (end_date - start_date).days >= max_days:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"error": "Invalid range", "message": f"end_date must be on or after start_date, at most {max_days} days"},
+        )
+
+
+@router.get("/daily", response_model=SingleItemResponse[HealthDailySchema])
+async def daily(
+    current_user: CurrentUser,
+    start_date: dt.date = Query(..., description="First day (inclusive)"),
+    end_date: dt.date = Query(..., description="Last day (inclusive)"),
+) -> SingleItemResponse[HealthDailySchema]:
+    """Return display-only Fitbit figures and backup health for a date range (empty for users without health data)."""
+    _check_range(start_date, end_date, _MAX_READ_DAYS)
+    if not is_health_user(current_user.email):
+        return create_response(HealthDailySchema(enabled=False, available=False, days=[], sync=None))
+    reader = HealthReader()
+    days = await reader.daily(start_date, end_date)
+    sync = await reader.sync_health() if days is not None else None
+    return create_response(
+        HealthDailySchema(
+            enabled=True,
+            available=days is not None,
+            days=[
+                HealthDaySchema(
+                    date=day.date,
+                    sleep_minutes_asleep=day.sleep_minutes_asleep,
+                    sleep_deep_minutes=day.sleep_deep_minutes,
+                    sleep_light_minutes=day.sleep_light_minutes,
+                    sleep_rem_minutes=day.sleep_rem_minutes,
+                    steps=day.steps,
+                    active_zone_minutes=day.active_zone_minutes,
+                    exercise_sessions=day.exercise_sessions,
+                    exercise_minutes=day.exercise_minutes,
+                    resting_heart_rate=day.resting_heart_rate,
+                    hrv_avg_ms=day.hrv_avg_ms,
+                )
+                for day in sorted((days or {}).values(), key=lambda d: d.date)
+            ],
+            sync=None if sync is None else HealthSyncSchema(last_success_at=sync.last_success_at, last_status=sync.last_status, is_stale=sync.is_stale),
+        )
+    )
+
+
+@router.post("/fill", response_model=SingleItemResponse[HealthFillSchema])
+async def fill(
+    session: DBSessionDep,
+    current_user: CurrentUser,
+    start_date: dt.date = Query(..., description="First day (inclusive)"),
+    end_date: dt.date = Query(..., description="Last day (inclusive)"),
+    dry_run: bool = Query(False, description="Report what would be filled without writing"),
+) -> SingleItemResponse[HealthFillSchema]:
+    """Fill empty sleep times and naps from Fitbit for a short date range; never overwrites the user's own values."""
+    _check_range(start_date, end_date, _MAX_FILL_DAYS)
+    if not is_health_user(current_user.email):
+        return create_response(HealthFillSchema(enabled=False, available=False, dry_run=dry_run, filled_dates=[], fields_filled=0))
+    result = await HealthFillService(session=session, reader=HealthReader()).fill(
+        user_id=current_user.id, start=start_date, end=end_date, dry_run=dry_run
+    )
+    return create_response(
+        HealthFillSchema(
+            enabled=True,
+            available=result.available,
+            dry_run=result.dry_run,
+            filled_dates=result.filled_dates,
+            fields_filled=result.fields_filled,
+        )
+    )

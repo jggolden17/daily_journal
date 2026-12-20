@@ -193,6 +193,7 @@ async def get_calendar(
                     has_entry=date_data.get("has_entry", False),
                     has_metrics=date_data.get("has_metrics", False),
                     has_sleep_metrics=date_data.get("has_sleep_metrics", False),
+                    has_rating=date_data.get("has_rating", False),
                     has_complete_metrics=date_data.get("has_complete_metrics", False),
                 )
             )

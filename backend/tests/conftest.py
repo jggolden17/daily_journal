@@ -73,6 +73,11 @@ TEST_API_BASE_URL = f"http://localhost:{TEST_API_PORT}"
 # Keep API_BASE_URL for backward compatibility, but default to test server
 API_BASE_URL = os.environ.get("API_BASE_URL", TEST_API_BASE_URL)
 
+# Health store (Fitbit data) for the G1 tests: its own database, built from the copied health_data schema and seed.
+TEST_HEALTH_DB_NAME = f"{TEST_DB_NAME}_health"
+HEALTH_TEST_USER_EMAIL = "health-user@example.com"
+_HEALTH_FIXTURE_DIR = Path(__file__).resolve().parent / "test_data" / "health_data"
+
 # Global variable to track test API server process
 _test_api_process: subprocess.Popen | None = None
 
@@ -218,6 +223,11 @@ def start_test_api_server(db_name: str, port: int = TEST_API_PORT) -> subprocess
 
     # ensure we use the test db (not DATABASE_URL from .env)
     env.pop("DATABASE_URL", None)
+
+    env["HEALTH_DATABASE_URL"] = (
+        f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{TEST_HEALTH_DB_NAME}"
+    )
+    env["HEALTH_DATA_USER_EMAIL"] = HEALTH_TEST_USER_EMAIL
 
     # JWT config for test API server matching the config at top of file
     env["JWT_SECRET_KEY"] = os.environ.get("JWT_SECRET_KEY", TEST_JWT_SECRET_KEY)
@@ -375,6 +385,24 @@ def run_migrations(db_name: str) -> None:
         raise
 
 
+def create_health_database(db_name: str) -> None:
+    """Create the health store test database from the copied health_data migrations and synthetic seed."""
+    drop_test_database(db_name)
+    create_test_database(db_name)
+    conn = psycopg2.connect(
+        host=DB_HOST, port=DB_PORT, user=DB_USER, password=DB_PASSWORD, database=db_name
+    )
+    conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
+    try:
+        cursor = conn.cursor()
+        migrations = sorted(_HEALTH_FIXTURE_DIR.glob("0*.sql"))
+        for sql_file in [*migrations, _HEALTH_FIXTURE_DIR / "synthetic_seed.sql"]:
+            cursor.execute(sql_file.read_text())
+        cursor.close()
+    finally:
+        conn.close()
+
+
 @pytest.fixture(scope="session")
 def test_database() -> Generator[str, None, None]:
     """session-scoped fixture that creates test db at start and drops it at end."""
@@ -400,6 +428,8 @@ def test_database() -> Generator[str, None, None]:
     log.info(f"Database creation completed in {db_create_elapsed:.2f}s")
 
     try:
+        create_health_database(TEST_HEALTH_DB_NAME)
+
         # run migrations
         migration_start = time.time()
         run_migrations(TEST_DB_NAME)
@@ -456,6 +486,7 @@ def test_database() -> Generator[str, None, None]:
         # NOTE: deliberately not logging during teardown as pytest may have closed logging streams (errors here)
         try:
             drop_test_database(TEST_DB_NAME)
+            drop_test_database(TEST_HEALTH_DB_NAME)
         except Exception:
             pass
 
@@ -872,3 +903,41 @@ def test_metric(
         )
     except Exception:
         pass
+
+
+def _delete_user_and_journal_data(db_name: str, user_id: str) -> None:
+    conn = psycopg2.connect(
+        host=DB_HOST, port=DB_PORT, user=DB_USER, password=DB_PASSWORD, database=db_name
+    )
+    try:
+        cursor = conn.cursor()
+        threads = "SELECT id FROM journal.threads WHERE user_id = %s"
+        cursor.execute(f"DELETE FROM journal.metrics WHERE thread_id IN ({threads})", (user_id,))
+        cursor.execute(f"DELETE FROM journal.entries WHERE thread_id IN ({threads})", (user_id,))
+        cursor.execute("DELETE FROM journal.threads WHERE user_id = %s", (user_id,))
+        cursor.execute("DELETE FROM core.users WHERE id = %s", (user_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def health_user(test_database: str) -> Generator[dict, None, None]:
+    """The user the test health store belongs to (HEALTH_DATA_USER_EMAIL), with tokens; journal data removed after."""
+    user_data = _create_test_user_in_db(test_database, email=HEALTH_TEST_USER_EMAIL)
+    user_id = uuid.UUID(user_data["id"])
+    access_token, refresh_token = _create_test_token(user_id)
+    _create_test_refresh_token_record(test_database, user_id, refresh_token)
+    yield {**user_data, "access_token": access_token, "refresh_token": refresh_token}
+    _delete_user_and_journal_data(test_database, user_data["id"])
+
+
+@pytest.fixture
+def health_client(health_user: dict) -> Generator[AuthenticatedClient, None, None]:
+    """Authenticated client for the health data user."""
+    timeout = httpx.Timeout(15.0, connect=5.0)
+    with AuthenticatedClient(
+        TEST_API_BASE_URL, health_user["access_token"], health_user["refresh_token"], timeout
+    ) as http_client:
+        yield http_client
+
