@@ -90,6 +90,7 @@ The frontend is built with **React** and **TypeScript**, using a component-based
 - **DayPage** - Page for viewing and editing entries for a specific date (wraps JournalDayView)
 - **JournalDayView** - Core component for displaying and managing journal entries for a given date. Handles entry creation, editing, deletion, and metrics integration
 - **MetricsPage** - View and analyze daily metrics over time with charts and date range selection
+- **MetricsGridPage** - Spreadsheet-style editor for metrics (`/metrics/grid`): rows are days, columns are metrics
 - **LoginPage** - Google Sign-In authentication page
 
 ### Components
@@ -113,6 +114,7 @@ The frontend is built with **React** and **TypeScript**, using a component-based
 - **MetricsSlider** - Color-coded slider component for metric input (1-7 scale)
 - **MetricsIconButton** - Floating action button to open metrics popup
 - **ColoredScaleSelect** - Color-coded scale selector for metrics
+- **MetricsGrid** - The grid behind MetricsGridPage: TanStack Table for rows/columns plus our own selection, keyboard, edit and clipboard layer
 
 #### UI
 - **SyncIcon** - Visual indicator showing sync status (saving, unsaved changes, synced)
@@ -144,6 +146,7 @@ Routing is handled by **React Router** with HashRouter:
 - `/` - Today page (protected, redirects to login if not authenticated)
 - `/day/:date` - Specific day page (protected)
 - `/metrics` - Metrics view (protected)
+- `/metrics/grid` - Metrics editing grid (protected)
 
 Protected routes require authentication and redirect to `/login` if not authenticated. The calendar is accessed via a popup from the DateHeader component rather than a dedicated route.
 
@@ -212,6 +215,7 @@ Key dependencies:
 - `turndown` - HTML to Markdown conversion
 - `react-markdown` - Markdown rendering (for preview)
 - `recharts` - Chart library for metrics
+- `@tanstack/react-table` - Headless table for the metrics grid
 - `@react-oauth/google` - Google Sign-In integration
 - `vite` - Build tool and dev server
 - `tailwindcss` & `@tailwindcss/typography` - CSS framework and typography plugin
@@ -246,6 +250,14 @@ See `package.json` for the complete list of dependencies.
 - Historical metrics visualization with date range selection
 - Charts and graphs using Recharts
 - Average calculations displayed for selected date ranges
+- Editing grid (Menu → Edit Metrics (grid)), see [ADR-006](../ADRs/adr-006-metrics-grid.md):
+  - Edit inline (type, Enter/F2, double-click, or tap a selected cell on a phone); arrows/Tab/Enter move, Esc cancels, Delete clears the selection (saved as null).
+  - Copy and paste TSV (Excel, Google Sheets). One copied cell fills the selection. Blank pasted cells leave the stored value alone: only Delete or emptying a cell in the editor clears.
+  - Validation lives in `src/utils/metricFields.ts` (one parse/format per field, mirroring the backend schema) and is shared by typing and paste. Invalid typed text is not saved; a paste with any invalid cell is rejected whole, with the bad cells highlighted.
+  - Scales are whole numbers 1–7; productivity is 1–7 with decimals. Old stored values outside these rules show as stored, highlighted amber with the reason; a day holding one is not saved until that value is fixed or cleared (the row says why), since the full-day upsert would otherwise reject or clear it.
+  - Times are typed as `23:15` / `11:15pm`; a bedtime from 15:00 onwards is the evening before, earlier is the day itself (as in the pop-up). A time on any other date shows, and can be typed, as `YYYY-MM-DD HH:mm`.
+  - Each day saves through `metricsApi.saveDaily` (the same full-day upsert the pop-up uses), one save at a time per day, later edits coalesced. Each row shows saving / saved / retry; failed edits are kept (also across in-app navigation) until retried.
+  - Naps and time asleep are read-only columns.
 
 ### Calendar
 

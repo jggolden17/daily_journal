@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@react-oauth/google": "^0.12.1",
+    "@tanstack/react-table": "^9.3.1",
     "@tiptap/extension-link": "^3.12.1",
     "@tiptap/extension-placeholder": "^3.12.1",
     "@tiptap/react": "^3.12.1",
