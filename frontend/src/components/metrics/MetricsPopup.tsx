@@ -2,15 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import { MetricsSlider } from "./MetricsSlider";
 import { TimeInput12h } from "../ui/TimeInput12h";
 import { getPreviousDay } from "../../utils/dateFormatting";
-import type { DailyMetrics, Nap } from "../../types/metrics";
-
-/** Form state for one nap (time only; date is always the thread date). */
-interface NapFormEntry {
-  id: string;
-  asleepAtTime: string;
-  awokeAtTime: string;
-  quality: number | null;
-}
+import type { DailyMetrics } from "../../types/metrics";
+import {
+  asleepByDateFor,
+  buildMetricsPayload,
+  localDateTimeToIso,
+  type NapFormEntry,
+} from "./metricsPopupPayload";
 
 interface MetricsPopupProps {
   isOpen: boolean;
@@ -25,26 +23,12 @@ interface MetricsPopupProps {
 
 type Page = 1 | 2 | 3;
 
-// Parse local date string (YYYY-MM-DD) to Date object
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
 // Format Date to YYYY-MM-DD string
 function formatDateString(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-// Convert datetime-local format to ISO string
-function dateTimeLocalToIso(dateTimeLocal: string): string | null {
-  if (!dateTimeLocal) return null;
-  const date = new Date(dateTimeLocal);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toISOString();
 }
 
 // Calculate sleep duration in hours
@@ -60,6 +44,60 @@ function calculateSleepDuration(
   const diffMs = awoke.getTime() - asleep.getTime();
   const diffHours = diffMs / (1000 * 60 * 60);
   return diffHours;
+}
+
+const PAGE_TITLES: Record<Page, string> = {
+  1: "Sleep",
+  2: "Productivity",
+  3: "Activity & Mood",
+};
+
+interface TimeFieldProps {
+  label: string;
+  date: string;
+  time: string;
+  onDateChange: (date: string) => void;
+  onTimeChange: (time: string) => void;
+  onClear: () => void;
+}
+
+function TimeField({
+  label,
+  date,
+  time,
+  onDateChange,
+  onTimeChange,
+  onClear,
+}: TimeFieldProps) {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <label className="block text-sm font-medium text-gray-700">
+          {label}
+        </label>
+        {time && (
+          <button
+            type="button"
+            onClick={onClear}
+            aria-label={`Clear ${label}`}
+            className="min-h-[36px] px-3 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-100"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <div className="flex gap-2">
+        <input
+          type="date"
+          value={date}
+          onChange={(e) => onDateChange(e.target.value)}
+          aria-label={`${label} date`}
+          className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-md"
+        />
+        <TimeInput12h value={time} onChange={onTimeChange} />
+      </div>
+    </div>
+  );
 }
 
 export function MetricsPopup({
@@ -91,6 +129,7 @@ export function MetricsPopup({
   const [overallMood, setOverallMood] = useState<number | null>(null);
   const [moodVolatility, setMoodVolatility] = useState<number | null>(null);
   const [naps, setNaps] = useState<NapFormEntry[]>([]);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Initialize form from metrics when popup opens or metrics change
   useEffect(() => {
@@ -159,33 +198,18 @@ export function MetricsPopup({
       setNaps([]);
     }
     setCurrentPage(1);
+    setSaveError(null);
   }, [isOpen, date, metrics]);
 
-  // Auto-adjust asleep_by date if time is between midnight and 10am
-  useEffect(() => {
-    if (!asleepByTime) return;
-    const [hours] = asleepByTime.split(":").map(Number);
-    if (hours >= 0 && hours < 10) {
-      // If time is between midnight and 10am, update date to page date
-      const pageDate = formatDateString(parseLocalDate(date));
-      if (asleepByDate !== pageDate) {
-        setAsleepByDate(pageDate);
-      }
-    }
-  }, [asleepByTime, asleepByDate, date]);
+  // Entering a bedtime picks its date (before 15:00 → this day, else the evening before); the date stays editable.
+  const handleAsleepByTimeChange = (time: string) => {
+    setAsleepByTime(time);
+    if (time) setAsleepByDate(asleepByDateFor({ pageDate: date, time }));
+  };
 
   // Calculate sleep duration
-  const asleepByIso = dateTimeLocalToIso(
-    asleepByDate && asleepByTime ? `${asleepByDate}T${asleepByTime}` : "",
-  );
-  const awokeAtIso = dateTimeLocalToIso(
-    awokeAtDate && awokeAtTime ? `${awokeAtDate}T${awokeAtTime}` : "",
-  );
-  const outOfBedAtIso = dateTimeLocalToIso(
-    outOfBedAtDate && outOfBedAtTime
-      ? `${outOfBedAtDate}T${outOfBedAtTime}`
-      : "",
-  );
+  const asleepByIso = localDateTimeToIso(asleepByDate, asleepByTime);
+  const awokeAtIso = localDateTimeToIso(awokeAtDate, awokeAtTime);
   const sleepDuration = calculateSleepDuration(asleepByIso, awokeAtIso);
 
   // Handle escape key
@@ -225,41 +249,38 @@ export function MetricsPopup({
     };
   }, [isOpen, onClose]);
 
+  // Saves the whole form from any step; empty fields are sent as null, which clears them.
   const handleSave = async () => {
-    const napsPayload: Nap[] = naps
-      .map((nap) => {
-        const asleepIso = dateTimeLocalToIso(`${date}T${nap.asleepAtTime}`);
-        const awokeIso = dateTimeLocalToIso(`${date}T${nap.awokeAtTime}`);
-        const q = nap.quality ?? 4;
-        if (!asleepIso || !awokeIso) return null;
-        return { asleep_at: asleepIso, awoke_at: awokeIso, quality: q };
-      })
-      .filter((n): n is Nap => n !== null);
-
-    const updatedMetrics: DailyMetrics = {
+    const updatedMetrics: DailyMetrics = buildMetricsPayload({
       date,
-      thread_id: metrics?.thread_id,
-      asleep_by: asleepByIso,
-      awoke_at: awokeAtIso,
-      out_of_bed_at: outOfBedAtIso,
-      sleep_quality: sleepQuality,
-      paid_productivity: paidProductivity,
-      personal_productivity: personalProductivity,
-      physical_activity: physicalActivity,
-      overall_mood: overallMood,
-      mood_volatility: moodVolatility,
-      naps: napsPayload.length > 0 ? napsPayload : null,
-    };
+      threadId: metrics?.thread_id,
+      form: {
+        asleepByDate,
+        asleepByTime,
+        awokeAtDate,
+        awokeAtTime,
+        outOfBedAtDate,
+        outOfBedAtTime,
+        sleepQuality,
+        paidProductivity,
+        personalProductivity,
+        physicalActivity,
+        overallMood,
+        moodVolatility,
+        naps,
+      },
+    });
 
+    setSaveError(null);
     try {
       const saved = await onSave(updatedMetrics);
       onClose();
-      // Call onSaveComplete callback if provided
       if (onSaveComplete) {
         onSaveComplete(saved);
       }
     } catch (error) {
       console.error("Failed to save metrics:", error);
+      setSaveError("Couldn't save. Check your connection and try again.");
     }
   };
 
@@ -282,17 +303,13 @@ export function MetricsPopup({
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black bg-opacity-25 z-40" />
 
-      {/* Popup */}
+      {/* Popup: bottom sheet on phones (controls within thumb reach), centred card from sm up */}
       <div
         ref={popupRef}
-        className="fixed z-50 bg-white rounded-lg shadow-lg p-6 max-w-md w-full mx-auto"
-        style={{
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
-          maxHeight: "90vh",
-          overflowY: "auto",
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Daily metrics"
+        className="fixed z-50 inset-x-0 bottom-0 flex flex-col max-h-[90vh] bg-white rounded-t-2xl shadow-lg sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-md sm:rounded-lg"
       >
         {loading ? (
           <div className="text-center p-8 text-gray-500">
@@ -300,272 +317,260 @@ export function MetricsPopup({
           </div>
         ) : (
           <>
-            {/* Page 1: Sleep */}
-            {currentPage === 1 && (
-              <div className="space-y-6">
-                <h2 className="text-xl font-semibold mb-4">Sleep</h2>
+            <div className="flex-1 overflow-y-auto px-6 pt-6 pb-4">
+              <div className="flex items-baseline justify-between mb-4">
+                <h2 className="text-xl font-semibold">
+                  {PAGE_TITLES[currentPage]}
+                </h2>
+                <span className="text-sm text-gray-500">
+                  Step {currentPage} of 3
+                </span>
+              </div>
 
-                {/* Asleep By */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Asleep By
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="date"
-                      value={asleepByDate}
-                      onChange={(e) => setAsleepByDate(e.target.value)}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
-                    />
-                    <TimeInput12h
-                      value={asleepByTime}
-                      onChange={setAsleepByTime}
-                    />
-                  </div>
-                </div>
+              {/* Page 1: Sleep */}
+              {currentPage === 1 && (
+                <div className="space-y-6">
+                  <TimeField
+                    label="Asleep By"
+                    date={asleepByDate}
+                    time={asleepByTime}
+                    onDateChange={setAsleepByDate}
+                    onTimeChange={handleAsleepByTimeChange}
+                    onClear={() => {
+                      setAsleepByTime("");
+                      setAsleepByDate(getPreviousDay(date));
+                    }}
+                  />
 
-                {/* Awake At */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Awake At
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="date"
-                      value={awokeAtDate}
-                      onChange={(e) => setAwokeAtDate(e.target.value)}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
-                    />
-                    <TimeInput12h
-                      value={awokeAtTime}
-                      onChange={setAwokeAtTime}
-                    />
-                  </div>
-                </div>
+                  <TimeField
+                    label="Awake At"
+                    date={awokeAtDate}
+                    time={awokeAtTime}
+                    onDateChange={setAwokeAtDate}
+                    onTimeChange={setAwokeAtTime}
+                    onClear={() => {
+                      setAwokeAtTime("");
+                      setAwokeAtDate(date);
+                    }}
+                  />
 
-                {/* Out of bed by */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Out of bed by
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="date"
-                      value={outOfBedAtDate}
-                      onChange={(e) => setOutOfBedAtDate(e.target.value)}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
-                    />
-                    <TimeInput12h
-                      value={outOfBedAtTime}
-                      onChange={setOutOfBedAtTime}
-                    />
-                  </div>
-                </div>
+                  <TimeField
+                    label="Out of bed by"
+                    date={outOfBedAtDate}
+                    time={outOfBedAtTime}
+                    onDateChange={setOutOfBedAtDate}
+                    onTimeChange={setOutOfBedAtTime}
+                    onClear={() => {
+                      setOutOfBedAtTime("");
+                      setOutOfBedAtDate(date);
+                    }}
+                  />
 
-                {/* Sleep Duration */}
-                <div className="text-center py-2">
-                  <span className="text-gray-700">
-                    Slept for:{" "}
-                    <span className="font-semibold">
-                      {sleepDuration !== null
-                        ? `${sleepDuration.toFixed(1)}`
-                        : "--"}{" "}
-                      hrs
+                  {/* Sleep Duration */}
+                  <div className="text-center py-2">
+                    <span className="text-gray-700">
+                      Slept for:{" "}
+                      <span className="font-semibold">
+                        {sleepDuration !== null
+                          ? `${sleepDuration.toFixed(1)}`
+                          : "--"}{" "}
+                        hrs
+                      </span>
                     </span>
-                  </span>
-                </div>
-
-                {/* Sleep Quality */}
-                <MetricsSlider
-                  value={sleepQuality}
-                  onChange={setSleepQuality}
-                  label="Subjective Sleep Quality"
-                />
-
-                {/* Naps */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-700">
-                      Naps
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setNaps((prev) => [
-                          ...prev,
-                          {
-                            id: `nap-${Date.now()}-${prev.length}`,
-                            asleepAtTime: "14:00",
-                            awokeAtTime: "14:30",
-                            quality: 4,
-                          },
-                        ])
-                      }
-                      className="text-sm text-blue-600 hover:text-blue-800"
-                    >
-                      Add nap
-                    </button>
                   </div>
-                  {naps.map((nap) => (
-                    <div
-                      key={nap.id}
-                      className="mt-3 p-3 border border-gray-200 rounded-md space-y-2 bg-gray-50"
-                    >
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs font-medium text-gray-600">
-                          Nap
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
+
+                  <MetricsSlider
+                    value={sleepQuality}
+                    onChange={setSleepQuality}
+                    onClear={() => setSleepQuality(null)}
+                    label="Subjective Sleep Quality"
+                  />
+
+                  {/* Naps */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-gray-700">
+                        Naps
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNaps((prev) => [
+                            ...prev,
+                            {
+                              id: `nap-${Date.now()}-${prev.length}`,
+                              asleepAtTime: "14:00",
+                              awokeAtTime: "14:30",
+                              quality: null,
+                            },
+                          ])
+                        }
+                        className="min-h-[36px] px-3 text-sm text-blue-600 hover:text-blue-800"
+                      >
+                        Add nap
+                      </button>
+                    </div>
+                    {naps.map((nap) => (
+                      <div
+                        key={nap.id}
+                        className="mt-3 p-3 border border-gray-200 rounded-md space-y-2 bg-gray-50"
+                      >
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-medium text-gray-600">
+                            Nap
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNaps((prev) =>
+                                prev.filter((n) => n.id !== nap.id),
+                              )
+                            }
+                            className="min-h-[36px] px-3 text-sm text-red-600 border border-red-200 rounded-md hover:bg-red-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-xs text-gray-500">
+                              Asleep at
+                            </label>
+                            <TimeInput12h
+                              value={nap.asleepAtTime}
+                              onChange={(asleepAtTime) =>
+                                setNaps((prev) =>
+                                  prev.map((n) =>
+                                    n.id === nap.id ? { ...n, asleepAtTime } : n,
+                                  ),
+                                )
+                              }
+                              className="text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs text-gray-500">
+                              Awake by
+                            </label>
+                            <TimeInput12h
+                              value={nap.awokeAtTime}
+                              onChange={(awokeAtTime) =>
+                                setNaps((prev) =>
+                                  prev.map((n) =>
+                                    n.id === nap.id ? { ...n, awokeAtTime } : n,
+                                  ),
+                                )
+                              }
+                              className="text-sm"
+                            />
+                          </div>
+                        </div>
+                        <MetricsSlider
+                          value={nap.quality}
+                          onChange={(q) =>
                             setNaps((prev) =>
-                              prev.filter((n) => n.id !== nap.id),
+                              prev.map((n) =>
+                                n.id === nap.id ? { ...n, quality: q } : n,
+                              ),
                             )
                           }
-                          className="text-xs text-red-600 hover:text-red-800"
-                        >
-                          Remove
-                        </button>
+                          onClear={() =>
+                            setNaps((prev) =>
+                              prev.map((n) =>
+                                n.id === nap.id ? { ...n, quality: null } : n,
+                              ),
+                            )
+                          }
+                          label="Nap Quality"
+                        />
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="block text-xs text-gray-500">
-                            Asleep at
-                          </label>
-                          <TimeInput12h
-                            value={nap.asleepAtTime}
-                            onChange={(asleepAtTime) =>
-                              setNaps((prev) =>
-                                prev.map((n) =>
-                                  n.id === nap.id ? { ...n, asleepAtTime } : n,
-                                ),
-                              )
-                            }
-                            className="text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs text-gray-500">
-                            Awake by
-                          </label>
-                          <TimeInput12h
-                            value={nap.awokeAtTime}
-                            onChange={(awokeAtTime) =>
-                              setNaps((prev) =>
-                                prev.map((n) =>
-                                  n.id === nap.id ? { ...n, awokeAtTime } : n,
-                                ),
-                              )
-                            }
-                            className="text-sm"
-                          />
-                        </div>
-                      </div>
-                      <MetricsSlider
-                        value={nap.quality}
-                        onChange={(q) =>
-                          setNaps((prev) =>
-                            prev.map((n) =>
-                              n.id === nap.id ? { ...n, quality: q } : n,
-                            ),
-                          )
-                        }
-                        label="Quality"
-                      />
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
+              )}
 
-                <div className="flex justify-end pt-4">
-                  <button
-                    onClick={handleNext}
-                    className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-                    type="button"
-                  >
-                    Next
-                  </button>
+              {/* Page 2: Productivity */}
+              {currentPage === 2 && (
+                <div className="space-y-6">
+                  <MetricsSlider
+                    value={paidProductivity}
+                    onChange={setPaidProductivity}
+                    onClear={() => setPaidProductivity(null)}
+                    label="Paid"
+                  />
+
+                  <MetricsSlider
+                    value={personalProductivity}
+                    onChange={setPersonalProductivity}
+                    onClear={() => setPersonalProductivity(null)}
+                    label="Personal"
+                  />
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Page 2: Productivity */}
-            {currentPage === 2 && (
-              <div className="space-y-6">
-                <h2 className="text-xl font-semibold mb-4">Productivity</h2>
+              {/* Page 3: Activity & Mood */}
+              {currentPage === 3 && (
+                <div className="space-y-6">
+                  <MetricsSlider
+                    value={physicalActivity}
+                    onChange={setPhysicalActivity}
+                    onClear={() => setPhysicalActivity(null)}
+                    label="Physical Activity"
+                  />
 
-                <MetricsSlider
-                  value={paidProductivity}
-                  onChange={setPaidProductivity}
-                  label="Paid"
-                />
+                  <MetricsSlider
+                    value={overallMood}
+                    onChange={setOverallMood}
+                    onClear={() => setOverallMood(null)}
+                    label="Overall Mood"
+                  />
 
-                <MetricsSlider
-                  value={personalProductivity}
-                  onChange={setPersonalProductivity}
-                  label="Personal"
-                />
+                  <MetricsSlider
+                    value={moodVolatility}
+                    onChange={setMoodVolatility}
+                    onClear={() => setMoodVolatility(null)}
+                    label="Mood Volatility"
+                  />
+                </div>
+              )}
+            </div>
 
-                <div className="flex justify-between pt-4">
+            {/* Footer: Save (save and close) on every step, Next to move on; Back is a small secondary control */}
+            <div className="border-t border-gray-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
+              {saveError && (
+                <p role="alert" className="mb-2 text-sm text-red-600">
+                  {saveError}
+                </p>
+              )}
+              <div className="flex items-center gap-2">
+                {currentPage > 1 && (
                   <button
                     onClick={handleBack}
-                    className="px-6 py-2 border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
+                    className="min-h-[44px] px-2 text-sm text-gray-600 hover:text-gray-900"
                     type="button"
                   >
                     Back
                   </button>
+                )}
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="flex-1 min-h-[44px] px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  type="button"
+                >
+                  {saving ? "Saving..." : "Save"}
+                </button>
+                {currentPage < 3 && (
                   <button
                     onClick={handleNext}
-                    className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                    className="flex-1 min-h-[44px] px-4 border border-blue-600 text-blue-700 rounded-md hover:bg-blue-50 transition-colors"
                     type="button"
                   >
                     Next
                   </button>
-                </div>
+                )}
               </div>
-            )}
-
-            {/* Page 3: Activity & Mood */}
-            {currentPage === 3 && (
-              <div className="space-y-6">
-                <h2 className="text-xl font-semibold mb-4">Activity & Mood</h2>
-
-                <MetricsSlider
-                  value={physicalActivity}
-                  onChange={setPhysicalActivity}
-                  label="Physical Activity"
-                />
-
-                <MetricsSlider
-                  value={overallMood}
-                  onChange={setOverallMood}
-                  label="Overall Mood"
-                />
-
-                <MetricsSlider
-                  value={moodVolatility}
-                  onChange={setMoodVolatility}
-                  label="Mood Volatility"
-                />
-
-                <div className="flex justify-between pt-4">
-                  <button
-                    onClick={handleBack}
-                    className="px-6 py-2 border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
-                    type="button"
-                  >
-                    Back
-                  </button>
-                  <button
-                    onClick={handleSave}
-                    disabled={saving}
-                    className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    type="button"
-                  >
-                    {saving ? "Saving..." : "Save"}
-                  </button>
-                </div>
-              </div>
-            )}
+            </div>
           </>
         )}
       </div>

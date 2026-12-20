@@ -31,7 +31,7 @@ interface MetricResponse {
   paid_productivity: number | null;
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
-  naps: { asleep_at: string; awoke_at: string; quality: number }[] | null;
+  naps: { asleep_at: string; awoke_at: string; quality: number | null }[] | null;
   created_at: string;
   updated_at: string;
 }
