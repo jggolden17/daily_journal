@@ -10,6 +10,7 @@ from api.routes.route_prefix import JOURNAL_API_TITLE, OPEN_API_DESCRIPTION
 from api.routes.v1.core import users, auth
 from api.routes.v1.journal import entries, metrics, threads
 from api.routes.v1.reflections import reflections
+from api.routes.v1.ops import backups
 from api.utils.logger import log
 from api.middleware.ip_filter import IPFilterMiddleware
 from api.middleware.security_headers import SecurityHeadersMiddleware
@@ -61,6 +62,7 @@ v1_router.include_router(entries.router, tags=["Entries"], include_in_schema=Fal
 v1_router.include_router(metrics.router, tags=["Metrics"], include_in_schema=False)
 v1_router.include_router(threads.router, tags=["Threads"], include_in_schema=False)
 v1_router.include_router(reflections.router, tags=["Reflections"], include_in_schema=False)
+v1_router.include_router(backups.router, tags=["Backups"], include_in_schema=False)
 api_router.include_router(v1_router)
 
 # latest routes
@@ -71,6 +73,7 @@ latest_router.include_router(entries.router, tags=["Entries"])
 latest_router.include_router(metrics.router, tags=["Metrics"])
 latest_router.include_router(threads.router, tags=["Threads"])
 latest_router.include_router(reflections.router, tags=["Reflections"])
+latest_router.include_router(backups.router, tags=["Backups"])
 api_router.include_router(latest_router)
 
 # Include the API router in the main app

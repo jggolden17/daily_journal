@@ -63,6 +63,10 @@ chmod +x deployment/deploy-frontend.sh
 ```
 3. Ensure the Google OAuth authorised origins/redirect URIs are updated with front end
 
+## Backups
+
+See [backups.md](backups.md) for the backup job, permissions, status view and how to test a restore.
+
 ## Useful tests
 
 I frequently forget specific `gcloud`/`gsutil` commands, so dumping some common commands here for ref.
