@@ -9,6 +9,7 @@ import { PromptMenu } from '../components/prompts/PromptMenu';
 import { prompts } from '../data/prompts';
 import { MetricsCompletionPrompt } from '../components/metrics/MetricsCompletionPrompt';
 import { useMetrics } from '../hooks/useMetrics';
+import { FitbitDaySummary } from '../components/health/FitbitDaySummary';
 import { ReflectionPickerModal } from '../components/reflections/ReflectionPickerModal';
 import { getDateRange } from '../utils/dateFormatting';
 import { getDatesWithIncompleteMetrics } from '../utils/metricsHelpers';
@@ -328,6 +329,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
     <div className={containerClass}>
       <div className={innerClass}>
         <DateHeader currentDate={targetDate} syncStatus={syncStatus} hasUnsavedChanges={hasUnsavedChanges} />
+        <FitbitDaySummary date={targetDate} />
         {otherEntries.map((entry, index) => (
           <EntryBlock
             key={entry.id}

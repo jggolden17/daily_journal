@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { threadsApi } from './threads';
-import type { DailyMetrics, MetricsSummary } from '../types/metrics';
+import type { DailyMetrics, FieldSources, MetricsSummary } from '../types/metrics';
 
 // Backend response types
 interface SingleItemResponse<T> {
@@ -32,6 +32,7 @@ interface MetricResponse {
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
   naps: { asleep_at: string; awoke_at: string; quality: number | null }[] | null;
+  field_sources?: FieldSources | null;
   created_at: string;
   updated_at: string;
 }
@@ -93,6 +94,7 @@ function metricToDailyMetrics(metric: MetricResponse, date: string): DailyMetric
     paid_productivity: metric.paid_productivity,
     personal_productivity: metric.personal_productivity,
     naps: metric.naps ?? null,
+    field_sources: metric.field_sources ?? null,
   };
 }
 

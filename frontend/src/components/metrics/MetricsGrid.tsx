@@ -165,10 +165,14 @@ const RowView = memo(function RowView({
         const storedProblem = column.field
           ? column.field.storedProblem(getMetricValue(row.original.metrics, column.field.key))
           : null;
+        const fieldKey = column.field?.key;
+        const fromFitbit =
+          (fieldKey === 'asleep_by' || fieldKey === 'awoke_at') &&
+          row.original.metrics?.field_sources?.[fieldKey] === 'google';
         const text = cell.getValue() as string;
         const pos = { r: rowIndex, c };
         let cls = 'relative border-b border-r border-gray-200 px-2 py-1 text-sm whitespace-nowrap select-none';
-        cls += readOnly ? ' text-gray-500 bg-gray-50' : ' text-gray-900 bg-white';
+        cls += readOnly ? ' text-gray-500 bg-gray-50' : fromFitbit ? ' text-teal-700 bg-white' : ' text-gray-900 bg-white';
         if (selected) cls += ' !bg-blue-50';
         if (storedProblem) cls += ' !bg-amber-100';
         if (error) cls += ' !bg-red-100';
@@ -192,7 +196,17 @@ const RowView = memo(function RowView({
               scrollMarginTop: '2.5rem',
             }}
             data-stored-problem={storedProblem ? 'true' : undefined}
-            title={error ?? (storedProblem ? `${storedProblem}. Edit or clear it to save this day.` : readOnly ? column.label : undefined)}
+            data-from-fitbit={fromFitbit ? 'true' : undefined}
+            title={
+              error ??
+              (storedProblem
+                ? `${storedProblem}. Edit or clear it to save this day.`
+                : fromFitbit
+                  ? 'From Fitbit. Type a different time to replace it.'
+                  : readOnly
+                    ? column.label
+                    : undefined)
+            }
             onPointerDown={(e) => onCellPointerDown(e, pos)}
             onPointerEnter={() => onCellPointerEnter(pos)}
             onPointerUp={(e) => onCellPointerUp(e, pos)}

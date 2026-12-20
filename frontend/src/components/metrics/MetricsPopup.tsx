@@ -59,6 +59,19 @@ interface TimeFieldProps {
   onDateChange: (date: string) => void;
   onTimeChange: (time: string) => void;
   onClear: () => void;
+  /** The value was filled from Fitbit: tag it, and offer no Clear (an empty save keeps Fitbit's value). */
+  fromFitbit?: boolean;
+}
+
+function FitbitTag() {
+  return (
+    <span
+      className="ml-2 rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-700"
+      title="Filled from Fitbit. Type a different time to replace it."
+    >
+      Fitbit
+    </span>
+  );
 }
 
 function TimeField({
@@ -68,14 +81,16 @@ function TimeField({
   onDateChange,
   onTimeChange,
   onClear,
+  fromFitbit = false,
 }: TimeFieldProps) {
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
         <label className="block text-sm font-medium text-gray-700">
           {label}
+          {fromFitbit && <FitbitTag />}
         </label>
-        {time && (
+        {time && !fromFitbit && (
           <button
             type="button"
             onClick={onClear}
@@ -332,6 +347,7 @@ export function MetricsPopup({
                 <div className="space-y-6">
                   <TimeField
                     label="Asleep By"
+                    fromFitbit={metrics?.field_sources?.asleep_by === 'google'}
                     date={asleepByDate}
                     time={asleepByTime}
                     onDateChange={setAsleepByDate}
@@ -344,6 +360,7 @@ export function MetricsPopup({
 
                   <TimeField
                     label="Awake At"
+                    fromFitbit={metrics?.field_sources?.awoke_at === 'google'}
                     date={awokeAtDate}
                     time={awokeAtTime}
                     onDateChange={setAwokeAtDate}
@@ -391,6 +408,7 @@ export function MetricsPopup({
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm font-medium text-gray-700">
                         Naps
+                        {metrics?.field_sources?.naps === 'google' && <FitbitTag />}
                       </span>
                       <button
                         type="button"

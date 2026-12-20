@@ -5,6 +5,10 @@ export interface Nap {
   quality: number | null;
 }
 
+// Where a Fitbit-fillable value came from: filled from Fitbit, or the user's own.
+export type FieldSource = 'google' | 'manual';
+export type FieldSources = Partial<Record<'asleep_by' | 'awoke_at' | 'naps', FieldSource>>;
+
 // Backend metric schema matching
 export interface Metric {
   id: string;
@@ -20,6 +24,7 @@ export interface Metric {
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
   naps: Nap[] | null;
+  field_sources?: FieldSources | null;
   created_at: string; // ISO datetime string
   updated_at: string; // ISO datetime string
 }
@@ -38,6 +43,8 @@ export interface DailyMetrics {
   paid_productivity?: number | null;
   personal_productivity?: number | null;
   naps?: Nap[] | null;
+  /** Read-only: set by the backend, never sent on save. */
+  field_sources?: FieldSources | null;
 }
 
 export interface MetricsSummary {
