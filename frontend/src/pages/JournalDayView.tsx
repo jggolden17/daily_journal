@@ -395,7 +395,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
     <div className={containerClass}>
       <div className={innerClass}>
         <DateHeader
-          currentDate={targetDate}
+          stop={{ kind: 'day', date: targetDate }}
           syncStatus={syncStatus}
           hasUnsavedChanges={hasUnsavedChanges}
           shelf={isToday ? { open: isShelfOpen, onToggle: () => setIsShelfOpen((o) => !o), attention: shelfAttention } : undefined}

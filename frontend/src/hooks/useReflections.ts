@@ -14,6 +14,7 @@ import type {
   ReflectionType,
 } from "../types/reflections";
 import { extractCarryForward, firstLine } from "../utils/reflectionContent";
+import { periodVolatility, type PeriodVolatility } from "../utils/periodVolatility";
 import { addDays, getMonthStartEnd } from "../utils/reflectionDates";
 import type { WrittenReflection } from "../utils/reflectionTimeline";
 
@@ -345,19 +346,29 @@ export interface ReviewWeek {
   startDate: string;
   endDate: string;
   firstLine: string;
+  /** The weekly reflection's markdown, or "" when not written. */
+  content: string;
   satisfaction: number | null;
   written: boolean;
+  mood: number | null;
+  volatility: number | null;
 }
 
 export interface PeriodReview {
   current: MetricsSummary["averages"];
   previous: MetricsSummary["averages"];
+  volatility: PeriodVolatility;
+  previousVolatility: PeriodVolatility;
+  /** The period's daily metrics by date. */
+  dayMetrics: Map<string, DailyMetrics>;
   /** Weekly view: one row per day. */
   days: ReviewDay[];
   /** Monthly view: the weeks that start in the month. */
   weeks: ReviewWeek[];
   loading: boolean;
 }
+
+const NO_VOLATILITY: PeriodVolatility = { within: null, between: null, combined: null };
 
 function previousPeriod(type: ReflectionType, startDate: string): { start: string; end: string } {
   if (type === "weekly") return { start: addDays(startDate, -7), end: addDays(startDate, -1) };
@@ -371,32 +382,67 @@ async function firstEntryLine(date: string): Promise<string> {
   return first ? firstLine(first.content) : "";
 }
 
+function weekMondays(startDate: string, endDate: string): string[] {
+  let monday = startDate;
+  while (new Date(`${monday}T12:00:00`).getDay() !== 1) monday = addDays(monday, 1);
+  const mondays: string[] = [];
+  for (; monday <= endDate; monday = addDays(monday, 7)) mondays.push(monday);
+  return mondays;
+}
+
+function meanMood(days: DailyMetrics[], start: string, end: string): number | null {
+  const moods = days
+    .filter((d) => d.date >= start && d.date <= end && d.overall_mood != null)
+    .map((d) => d.overall_mood as number);
+  return moods.length ? moods.reduce((s, v) => s + v, 0) / moods.length : null;
+}
+
 async function weeksOfMonth(startDate: string, endDate: string): Promise<ReviewWeek[]> {
   const user = await authApi.getMe();
   if (!user?.id) return [];
-  const written = await fetchWritten("weekly", user.id);
+  const mondays = weekMondays(startDate, endDate);
+  if (!mondays.length) return [];
+  // The last week can run into the next month, so its figures need days past the month's end.
+  const [written, span] = await Promise.all([
+    fetchWritten("weekly", user.id),
+    metricsApi.getSummary(mondays[0], addDays(mondays[mondays.length - 1], 6)).catch(() => null),
+  ]);
+  const days = span?.data ?? [];
   const byStart = new Map(written.map((w) => [w.startDate, w]));
-  const weeks: ReviewWeek[] = [];
-  let monday = startDate;
-  while (new Date(`${monday}T12:00:00`).getDay() !== 1) monday = addDays(monday, 1);
-  for (; monday <= endDate; monday = addDays(monday, 7)) {
+  return mondays.map((monday) => {
+    const end = addDays(monday, 6);
     const w = byStart.get(monday);
-    weeks.push({
+    return {
       startDate: monday,
-      endDate: addDays(monday, 6),
+      endDate: end,
       firstLine: w ? firstLine(w.content) : "",
+      content: w?.content ?? "",
       satisfaction: w?.satisfaction ?? null,
       written: Boolean(w),
-    });
-  }
-  return weeks;
+      mood: meanMood(days, monday, end),
+      volatility: periodVolatility(days, monday, end).combined,
+    };
+  });
 }
 
-/** What the review column shows: averages against the previous period, and days or weeks. */
-export function usePeriodReview(type: ReflectionType, startDate: string, endDate: string): PeriodReview {
+interface PeriodReviewOptions {
+  /** Fetch each day's first line for the weekly view (seven journal requests). */
+  withFirstLines?: boolean;
+}
+
+/** What the review column shows: averages and volatility against the previous period, and days or weeks. */
+export function usePeriodReview(
+  type: ReflectionType,
+  startDate: string,
+  endDate: string,
+  { withFirstLines = true }: PeriodReviewOptions = {},
+): PeriodReview {
   const [review, setReview] = useState<PeriodReview>({
     current: {},
     previous: {},
+    volatility: NO_VOLATILITY,
+    previousVolatility: NO_VOLATILITY,
+    dayMetrics: new Map(),
     days: [],
     weeks: [],
     loading: true,
@@ -412,15 +458,17 @@ export function usePeriodReview(type: ReflectionType, startDate: string, endDate
         metricsApi.getSummary(startDate, endDate).catch(() => null),
         metricsApi.getSummary(prev.start, prev.end).catch(() => null),
       ]);
-      const moodByDate = new Map<string, DailyMetrics>((current?.data ?? []).map((d) => [d.date, d]));
+      const dayMetrics = new Map<string, DailyMetrics>((current?.data ?? []).map((d) => [d.date, d]));
       let days: ReviewDay[] = [];
       let weeks: ReviewWeek[] = [];
       if (type === "weekly") {
         const dates = Array.from({ length: 7 }, (_, i) => addDays(startDate, i));
-        const lines = await Promise.all(dates.map((d) => firstEntryLine(d).catch(() => "")));
+        const lines = withFirstLines
+          ? await Promise.all(dates.map((d) => firstEntryLine(d).catch(() => "")))
+          : dates.map(() => "");
         days = dates.map((date, i) => ({
           date,
-          mood: moodByDate.get(date)?.overall_mood ?? null,
+          mood: dayMetrics.get(date)?.overall_mood ?? null,
           firstLine: lines[i],
         }));
       } else {
@@ -430,6 +478,9 @@ export function usePeriodReview(type: ReflectionType, startDate: string, endDate
         setReview({
           current: current?.averages ?? {},
           previous: previous?.averages ?? {},
+          volatility: periodVolatility(current?.data ?? [], startDate, endDate),
+          previousVolatility: periodVolatility(previous?.data ?? [], prev.start, prev.end),
+          dayMetrics,
           days,
           weeks,
           loading: false,
@@ -439,7 +490,7 @@ export function usePeriodReview(type: ReflectionType, startDate: string, endDate
     return () => {
       cancelled = true;
     };
-  }, [type, startDate, endDate]);
+  }, [type, startDate, endDate, withFirstLines]);
 
   return review;
 }

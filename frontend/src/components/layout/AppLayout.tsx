@@ -8,8 +8,8 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
-  // Day pages manage their own full-height scroll container.
-  const isDayPage = location.pathname === '/' || location.pathname.startsWith('/day/');
+  // Day pages, and the reflections between them, manage their own full-height scroll container.
+  const isDayPage = location.pathname === '/' || /^\/(day|week|month)\//.test(location.pathname);
 
   return (
     <NavProvider>
