@@ -57,6 +57,20 @@ SECRETS_ARGS="DB_PASSWORD=db-password:latest,DB_HOST=db-host:latest,DB_PORT=db-p
 if gcloud secrets describe "allowed-ips" --project="$GCP_PROJECT_ID" &>/dev/null; then
     SECRETS_ARGS="${SECRETS_ARGS},ALLOWED_IPS=allowed-ips:latest"
 fi
+# Fitbit data (G1): read-only URL of the health_data store, a secret in the health project (cross-project reference,
+# e.g. projects/<jgg-health-data project number>/secrets/health-database-url-readonly), and the one user it belongs to. Both or neither.
+HEALTH_DATABASE_SECRET=${HEALTH_DATABASE_SECRET:-""}
+HEALTH_DATA_USER_EMAIL=${HEALTH_DATA_USER_EMAIL:-""}
+if [[ -n "$HEALTH_DATABASE_SECRET" && -n "$HEALTH_DATA_USER_EMAIL" ]]; then
+    SECRETS_ARGS="${SECRETS_ARGS},HEALTH_DATABASE_URL=${HEALTH_DATABASE_SECRET}:latest"
+    log_info "Fitbit data: on (${HEALTH_DATABASE_SECRET})"
+elif [[ -n "$HEALTH_DATABASE_SECRET" || -n "$HEALTH_DATA_USER_EMAIL" ]]; then
+    log_error "Set both HEALTH_DATABASE_SECRET and HEALTH_DATA_USER_EMAIL, or neither"
+    exit 1
+else
+    log_warn "Fitbit data: off (HEALTH_DATABASE_SECRET and HEALTH_DATA_USER_EMAIL not set)"
+fi
+
 # Create a temporary env vars file in YAML format to handle CORS_ORIGINS with commas properly
 TEMP_ENV_FILE=$(mktemp)
 cat > "$TEMP_ENV_FILE" <<EOF
@@ -67,6 +81,7 @@ USE_SSL: "true"
 COOKIE_SECURE: "true"
 COOKIE_SAME_SITE: "none"
 BACKUP_BUCKET: "${BACKUP_BUCKET}"
+HEALTH_DATA_USER_EMAIL: "${HEALTH_DATA_USER_EMAIL}"
 EOF
 
 if gcloud run services describe "$SERVICE_NAME" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" &>/dev/null; then
