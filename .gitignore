@@ -133,3 +133,5 @@ coverage/
 # Misc
 *.bak
 
+# Scratch space
+.working/*
