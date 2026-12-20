@@ -1,4 +1,5 @@
 import { BackupsPage } from './pages/BackupsPage';
+import { IssuesPage } from './pages/IssuesPage';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { TodayPage } from './pages/TodayPage';
@@ -95,6 +96,16 @@ function App() {
             <ProtectedRoute>
               <AppLayout>
                 <BackupsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/issues"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <IssuesPage />
               </AppLayout>
             </ProtectedRoute>
           }

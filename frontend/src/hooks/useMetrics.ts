@@ -7,10 +7,6 @@ export function useMetrics(date: string) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    loadMetrics();
-  }, [date]);
-
   const loadMetrics = useCallback(async () => {
     setLoading(true);
     try {
@@ -22,6 +18,10 @@ export function useMetrics(date: string) {
       setLoading(false);
     }
   }, [date]);
+
+  useEffect(() => {
+    loadMetrics();
+  }, [loadMetrics]);
 
   const saveMetrics = useCallback(async (updatedMetrics: DailyMetrics) => {
     setSaving(true);
@@ -50,10 +50,6 @@ export function useMetricsSummary(from: string, to: string) {
   const [summary, setSummary] = useState<MetricsSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadSummary();
-  }, [from, to]);
-
   const loadSummary = useCallback(async () => {
     setLoading(true);
     try {
@@ -65,6 +61,10 @@ export function useMetricsSummary(from: string, to: string) {
       setLoading(false);
     }
   }, [from, to]);
+
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
 
   return {
     summary,
