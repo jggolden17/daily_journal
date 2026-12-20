@@ -203,7 +203,10 @@ npm run lint
 
 Frontend environment variables (prefixed with `VITE_`):
 - `VITE_API_URL` - Backend API URL (default: http://localhost:8000)
-- `VITE_API_BACKEND_URL` - Internal backend URL for Docker networking
+- `VITE_API_BACKEND_URL` - Internal backend URL for Docker networking (dev only; the Vite dev server proxies `/api` to it)
+- `VITE_GOOGLE_CLIENT_ID` - Google OAuth client id, baked in at build time
+
+Production builds leave `VITE_API_BACKEND_URL` unset, so the API base is the relative `/api`: the backend serves the built app on the same origin ([ADR-008](../ADRs/adr-008-same-origin-frontend.md)). The service worker precaches the app shell only and never caches `/api` responses.
 
 ## Dependencies
 

@@ -112,9 +112,6 @@ htmlcov/
 *.sqlite3
 *.db-journal
 
-# Docker
-.dockerignore
-
 # Alembic
 # Keep migration files, but ignore any generated migration scripts that aren't committed
 

@@ -305,3 +305,41 @@ describe('SyncEngine: two devices (F2)', () => {
     expect(server.rows.get(original.id)?.content).toBe('still writing');
   });
 });
+
+describe('SyncEngine: sign-out', () => {
+  it('clears queued edits from memory and the device', async () => {
+    const server = fakeServer();
+    const store = createMemoryOutbox();
+    const { engine } = makeEngine(server, { store, online: { value: false } });
+
+    await engine.save({ id: newEntryId(), date: DATE, content: 'unsynced one' });
+    await engine.save({ id: newEntryId(), date: DATE, content: 'unsynced two' });
+    expect(engine.getStatus()).toEqual({ state: 'offline', pending: 2 });
+
+    await engine.clear();
+    expect(engine.getStatus()).toEqual({ state: 'synced', pending: 0 });
+    expect(engine.pendingForDate(DATE)).toEqual([]);
+    expect(store.snapshot()).toEqual([]);
+
+    // a fresh start (e.g. the next sign-in) finds nothing to send
+    const next = makeEngine(server, { store });
+    await next.engine.start();
+    expect(next.engine.getStatus()).toEqual({ state: 'synced', pending: 0 });
+    expect(server.calls).toEqual([]);
+  });
+
+  it('does not re-queue an edit whose send was in flight when it cleared', async () => {
+    const server = fakeServer();
+    const store = createMemoryOutbox();
+    const { engine } = makeEngine(server, { store });
+    server.holdRequests();
+
+    await engine.save({ id: newEntryId(), date: DATE, content: 'in flight' });
+    await engine.clear();
+    await server.release();
+    await engine.idle();
+
+    expect(store.snapshot()).toEqual([]);
+    expect(engine.getStatus().pending).toBe(0);
+  });
+});

@@ -6,9 +6,16 @@
     <meta name="theme-color" content="#3b82f6" />
     <meta name="description" content="Personal daily journal app" />
     <title>Daily Journal</title>
+    <style>
+      /* Shown from the cached shell until React mounts (e.g. while Cloud Run cold-starts) */
+      .boot-loader { display: flex; min-height: 100vh; align-items: center; justify-content: center; background: #fff; }
+      .boot-loader-ring { width: 2rem; height: 2rem; border-radius: 9999px; border: 2px solid #dbeafe; border-bottom-color: #2563eb; animation: boot-loader-spin 1s linear infinite; }
+      @keyframes boot-loader-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-loader-ring { animation: none; border-color: #2563eb; opacity: 0.6; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-loader" role="status" aria-label="Loading"><div class="boot-loader-ring"></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

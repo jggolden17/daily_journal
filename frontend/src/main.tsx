@@ -17,6 +17,9 @@ if (!rootElement) {
 // Sync queued offline edits from this and earlier sessions
 startSync();
 
+// Older service workers cached API responses (decrypted entries) here; only unsynced edits may stay on the device
+if ('caches' in window) void caches.delete('api-cache');
+
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>

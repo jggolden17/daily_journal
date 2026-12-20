@@ -25,6 +25,8 @@ export interface OutboxStore {
   all: () => Promise<OutboxRecord[]>;
   /** Delete the record; with `version`, only if it has not been superseded. */
   remove: (id: string, version?: string) => Promise<void>;
+  /** Delete every record (sign-out). */
+  clear: () => Promise<void>;
 }
 
 const DB_NAME = 'daily-journal';
@@ -85,6 +87,11 @@ export function createIndexedDbOutbox(factory: IDBFactory = indexedDB): OutboxSt
       }
       await transactionDone(tx);
     },
+    async clear() {
+      const tx = (await db()).transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      await transactionDone(tx);
+    },
   };
 }
 
@@ -103,6 +110,9 @@ export function createMemoryOutbox(initial: OutboxRecord[] = []): OutboxStore & 
       if (existing && (version === undefined || existing.version === version)) {
         rows.delete(id);
       }
+    },
+    async clear() {
+      rows.clear();
     },
     snapshot: () => [...rows.values()].map((r) => ({ ...r })),
   };

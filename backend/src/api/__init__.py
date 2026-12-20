@@ -11,11 +11,15 @@ DB_USER = os.environ.get("DB_USER", "localDbUser")
 DB_PASSWORD = os.environ.get("DB_PASSWORD", "localDbPassword")
 DB_NAME = os.environ.get("DB_NAME", "journal_db")
 
+# Empty unless set: in prod the SPA is served from the same origin, so no cross-origin access is needed.
 CORS_ORIGINS = [
     origin.strip()
-    for origin in os.environ.get("CORS_ORIGINS", "*").split(",")
+    for origin in os.environ.get("CORS_ORIGINS", "").split(",")
     if origin.strip()
 ]
+
+# Built SPA (frontend/dist) to serve from this app; unset in local dev and tests.
+FRONTEND_DIST_DIR = os.environ.get("FRONTEND_DIST_DIR", "")
 
 # auth config
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

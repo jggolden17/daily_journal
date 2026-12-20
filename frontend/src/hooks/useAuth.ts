@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { authApi, type User, MOCK_GOOGLE_ID_TOKEN } from '../api/auth';
+import { syncEngine } from '../sync';
 
 const isLocalEnvironment = !import.meta.env.PROD;
 
@@ -52,13 +53,24 @@ export function useAuth() {
     }
   }, []);
 
-  const logout = useCallback(async () => {
+  /** Sign out and clear this device's outbox; resolves false if the user kept unsynced edits by cancelling. */
+  const logout = useCallback(async (): Promise<boolean> => {
+    const { pending } = syncEngine.getStatus();
+    if (pending > 0) {
+      const edits = pending === 1 ? '1 unsynced edit' : `${pending} unsynced edits`;
+      if (!window.confirm(`${edits} on this phone will be lost. Sign out anyway?`)) {
+        return false;
+      }
+    }
     try {
       await authApi.logout();
       setUser(null);
     } catch (error) {
       console.error('Logout failed:', error);
     }
+    // Nothing of the journal may stay on the device after sign-out
+    await syncEngine.clear().catch((error) => console.error('Failed to clear offline outbox', error));
+    return true;
   }, []);
 
   return {

@@ -86,6 +86,8 @@ export class SyncEngine {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryAttempt = 0;
   private cachedStatus: SyncStatus = { state: 'synced', pending: 0 };
+  // Bumped by clear(), so sends already in flight do not re-queue anything afterwards
+  private generation = 0;
 
   constructor(deps: SyncEngineDeps) {
     this.deps = deps;
@@ -162,6 +164,21 @@ export class SyncEngine {
     this.server.delete(id);
     this.changed();
     await this.persist(() => this.deps.store.remove(id));
+  }
+
+  /** Drop every queued edit, in memory and on the device (sign-out). Unsynced edits are lost. */
+  async clear(): Promise<void> {
+    this.generation += 1;
+    this.records.clear();
+    this.server.clear();
+    this.lastFailure = null;
+    this.retryAttempt = 0;
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    this.changed();
+    await this.persist(() => this.deps.store.clear());
   }
 
   /** Try to send everything queued now. */
@@ -328,7 +345,11 @@ export class SyncEngine {
   }
 
   private async resolveConflict(record: OutboxRecord): Promise<boolean> {
+    const generation = this.generation;
     const current = await this.deps.api.get(record.id);
+    if (generation !== this.generation) {
+      return true;
+    }
     if (current === null) {
       this.server.delete(record.id);
       return this.create(record);

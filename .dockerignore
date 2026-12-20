@@ -1,0 +1,27 @@
+# Build context for containerisation/Dockerfile (repo root). Send only what the image needs.
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+.git
+.claude
+.agents
+.working
+.vscode
+.idea
+docs
+deployment
+backend/tests
+backend/notebooks
+# secrets and local env files
+**/.env
+**/.env.*
+!**/.env.example
+**/.worktree.env
+**/*.pem
+**/*.key
+**/credentials*.json
+**/service-account*.json
+**/secrets

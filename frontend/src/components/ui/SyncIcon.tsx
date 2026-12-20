@@ -6,19 +6,22 @@ interface SyncIconProps {
   hasUnsavedChanges: boolean;
 }
 
+const waiting = (pending: number) => (pending === 1 ? '1 edit waiting to sync' : `${pending} edits waiting to sync`);
+
 function describe(status: SyncStatus, hasUnsavedChanges: boolean): { colour: string; label: string; text?: string } {
   if (status.state === 'error') {
-    return { colour: 'text-red-500', label: `Sync error: ${status.message ?? 'unknown'}`, text: 'Not synced' };
+    const label = `Sync error: ${status.message ?? 'unknown'}; ${waiting(status.pending)}`;
+    return { colour: 'text-red-500', label, text: `Not synced · ${status.pending}` };
   }
   if (status.state === 'offline') {
-    const label = `Saved on this device; ${status.pending} waiting to sync`;
+    const label = `Saved on this device; ${waiting(status.pending)}`;
     return { colour: 'text-amber-500', label, text: `Saved on device · ${status.pending}` };
   }
   if (hasUnsavedChanges && status.state !== 'syncing') {
     return { colour: 'text-red-300', label: 'Unsaved changes' };
   }
   if (status.state === 'syncing') {
-    return { colour: 'text-gray-300', label: 'Syncing' };
+    return { colour: 'text-gray-300', label: status.pending > 0 ? `Syncing; ${waiting(status.pending)}` : 'Syncing' };
   }
   return { colour: 'text-gray-200', label: 'All changes synced' };
 }

@@ -2,8 +2,9 @@ import contextlib
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
-from api import CORS_ORIGINS
+from api import CORS_ORIGINS, FRONTEND_DIST_DIR
 from api.db.database import sessionmanager
+from api.frontend_static import serve_frontend
 from api.routes import healthcheck
 from api.routes.route_metadata import tags_metadata
 from api.routes.route_prefix import JOURNAL_API_TITLE, OPEN_API_DESCRIPTION
@@ -84,3 +85,6 @@ api_router.include_router(latest_router)
 
 # Include the API router in the main app
 app.include_router(api_router)
+
+# Built SPA on the same origin (prod image only); must come after every route
+serve_frontend(app=app, dist_dir=FRONTEND_DIST_DIR)

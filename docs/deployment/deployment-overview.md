@@ -11,7 +11,7 @@ Everything other than the DB is in Google Cloud Platform (see [ADR](../ADRs/adr-
 - **Auth**: Google OAuth
 - **Database**: Neon (serverless PostgreSQL), but could easily use any other managed pg service
 - **Backend**: Cloud Run (FastAPI service)
-- **Frontend**: Cloud Storage + Cloud CDN (static React app)
+- **Frontend**: built into the backend image and served by the same Cloud Run service, on its own `*.run.app` origin ([ADR-008](../ADRs/adr-008-same-origin-frontend.md))
 - **Secrets**: Secret Manager (credentials and configs)
 
 ## Prerecs
@@ -30,6 +30,7 @@ export GCP_REGION="west-europe2"
 2. Google OAuth:
     - create credentials (OAuth client ID, internal only, with yourself as a test user) in GCP APIs & Services. Scope required includes `email`, `profile`, `openid`
     - Add local frontend url to authorised origins & URIs (if you want to use google oauth locally)
+    - After the first deploy, add the service's `https://<service>-<hash>.<region>.run.app` URL to the client's **Authorised JavaScript origins**
 3. Create DB user & grant appropriate perms
 3. Set up core infra
 ```zsh
@@ -53,19 +54,33 @@ chmod +x deployment/setup-scripts/run-migrations.sh
 ```zsh
 ./deployment/setup-scripts/run-migrations.sh
 ```
-2. Build & deploy backend (will split this into two steps later)
+2. Build & deploy the app (one image: API + built frontend)
 ```zsh
-chmod +x deployment/build-backend.sh
-./deployment/build-backend.sh
-chmod +x deployment/deploy-backend.sh
+./deployment/build-backend.sh    # docker build from the repo root with containerisation/Dockerfile, then push
 ./deployment/deploy-backend.sh
 ```
-3. Build & deploy frontend
-```zsh
-chmod +x deployment/deploy-frontend.sh
-./deployment/deploy-frontend.sh
-```
-4. Ensure the Google OAuth authorised origins/redirect URIs are updated with front end
+`build-backend.sh` reads the `google-client-id` secret and passes it as the `VITE_GOOGLE_CLIENT_ID` build arg (it is public: it ends up in the JS bundle). The app is at the service URL that `deploy-backend.sh` prints. `deploy-frontend.sh` is retired.
+
+To check the image locally (no push): `docker build -f containerisation/Dockerfile --build-arg VITE_GOOGLE_CLIENT_ID=<id> .` from the repo root.
+
+### What the service serves
+
+- `/api/...`, `/health`, `/docs`, `/openapi.json`: the API, unchanged. Unknown `/api/...` paths are JSON 404s.
+- `/assets/*`: hashed build files, `Cache-Control: public, max-age=31536000, immutable`.
+- Other files at the root of `frontend/dist` (`sw.js`, `registerSW.js`, `workbox-*.js`, `manifest.webmanifest`, icons): `Cache-Control: no-cache`.
+- Any other GET: `index.html` (SPA fallback), `no-cache`, with a Content-Security-Policy and `Cross-Origin-Opener-Policy: same-origin-allow-popups` (`backend/src/api/frontend_static.py`; update the CSP there if the frontend starts loading from a new origin).
+
+Cookies are `SameSite=Strict` and no `CORS_ORIGINS` is set in prod.
+
+### Migrating off the frontend bucket (once, by hand)
+
+The old frontend lived in the public bucket `daily-journal-frontend-<project>` on `https://storage.googleapis.com`, an origin shared with every public bucket. To move:
+
+1. Before deploying, let the phone sync: open the old app online and wait until nothing is waiting to sync (the offline outbox lives in that origin's storage and does not move). After the deploy the old app can no longer reach the API (no CORS, `SameSite=Strict` cookies).
+2. Deploy as above. Add the run.app URL to the OAuth client's **Authorised JavaScript origins** (APIs & Services → Credentials).
+3. On the phone, open the run.app URL, sign in, and install the PWA from there (Add to Home Screen). Remove the old home-screen app.
+4. Clear site data for `storage.googleapis.com` in the phone's browser settings (this also drops the old service worker's `api-cache` of decrypted entries).
+5. Empty the bucket (`gsutil -m rm "gs://daily-journal-frontend-<project>/**"`), and once happy delete it and remove its `allUsers` read access.
 
 ## Fitbit health data
 
