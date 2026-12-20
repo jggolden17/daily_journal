@@ -61,6 +61,10 @@ chmod +x deployment/setup-scripts/run-migrations.sh
 ```
 `build-backend.sh` reads the `google-client-id` secret and passes it as the `VITE_GOOGLE_CLIENT_ID` build arg (it is public: it ends up in the JS bundle). The app is at the service URL that `deploy-backend.sh` prints. `deploy-frontend.sh` is retired.
 
+Images are tagged with the commit they are built from (`backend:<12-char sha>`, plus `:latest`), and `build-backend.sh` refuses uncommitted changes (`ALLOW_DIRTY=1` overrides). `deploy-backend.sh` deploys the tag for `HEAD` (or `IMAGE_TAG=<sha>`), refuses if that image hasn't been built, and afterwards waits until `/health` reports the same `version`. This exists because on 25 Sep 2026 a deploy without a build reused a May image, whose schemas silently dropped `mood_volatility` until 20 Dec. The metrics write schemas now also reject unknown fields (422), so a frontend newer than its backend fails loudly instead of losing data.
+
+Rollback: route traffic back to the previous revision (`gcloud run services update-traffic daily-journal-backend --region europe-west2 --to-revisions <revision>=100`), or redeploy an older build with `IMAGE_TAG=<sha> ./deployment/deploy-backend.sh`.
+
 To check the image locally (no push): `docker build -f containerisation/Dockerfile --build-arg VITE_GOOGLE_CLIENT_ID=<id> .` from the repo root.
 
 ### What the service serves

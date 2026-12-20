@@ -1,7 +1,12 @@
 import datetime as dt
 import uuid
 from typing import Optional
-from pydantic import BaseModel, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
+
+
+# Write schemas reject unknown fields: a frontend sending a field this backend doesn't know (e.g. a newer field
+# deployed against an older image) must fail loudly, not be dropped silently.
+_FORBID_EXTRA = ConfigDict(extra="forbid")
 
 
 def _serialize_naps_for_db(naps: list | None) -> list[dict] | None:
@@ -30,6 +35,12 @@ class NapSchema(BaseModel):
     asleep_at: dt.datetime
     awoke_at: dt.datetime
     quality: int | None = Field(None, ge=1, le=7)
+
+
+class NapInputSchema(NapSchema):
+    """A nap as sent by a client: unknown fields are rejected."""
+
+    model_config = _FORBID_EXTRA
 
 
 class MetricSchema(BaseModel):
@@ -61,6 +72,8 @@ class MetricSchema(BaseModel):
 class MetricCreateSchema(BaseModel):
     """Schema for creating a new metric"""
 
+    model_config = _FORBID_EXTRA
+
     thread_id: uuid.UUID
     asleep_by: Optional[dt.datetime] = None
     awoke_at: Optional[dt.datetime] = None
@@ -72,16 +85,18 @@ class MetricCreateSchema(BaseModel):
     paid_productivity: Optional[float] = Field(None, ge=1, le=7)
     personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
-    naps: Optional[list[NapSchema]] = None
+    naps: Optional[list[NapInputSchema]] = None
 
     @field_serializer("naps")
-    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+    def _serialize_naps(self, naps: Optional[list[NapInputSchema]]) -> list[dict] | None:
         return _serialize_naps_for_db(naps)
 
 
 class MetricUpdateSchema(BaseModel):
     """Schema for full metric update"""
 
+    model_config = _FORBID_EXTRA
+
     thread_id: uuid.UUID
     asleep_by: Optional[dt.datetime] = None
     awoke_at: Optional[dt.datetime] = None
@@ -93,15 +108,17 @@ class MetricUpdateSchema(BaseModel):
     paid_productivity: Optional[float] = Field(None, ge=1, le=7)
     personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
-    naps: Optional[list[NapSchema]] = None
+    naps: Optional[list[NapInputSchema]] = None
 
     @field_serializer("naps")
-    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+    def _serialize_naps(self, naps: Optional[list[NapInputSchema]]) -> list[dict] | None:
         return _serialize_naps_for_db(naps)
 
 
 class MetricPatchSchema(BaseModel):
     """Schema for partial metric update"""
+
+    model_config = _FORBID_EXTRA
 
     id: uuid.UUID
     thread_id: Optional[uuid.UUID] = None
@@ -115,15 +132,17 @@ class MetricPatchSchema(BaseModel):
     paid_productivity: Optional[float] = Field(None, ge=1, le=7)
     personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
-    naps: Optional[list[NapSchema]] = None
+    naps: Optional[list[NapInputSchema]] = None
 
     @field_serializer("naps")
-    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+    def _serialize_naps(self, naps: Optional[list[NapInputSchema]]) -> list[dict] | None:
         return _serialize_naps_for_db(naps)
 
 
 class MetricUpsertSchema(BaseModel):
     """Schema for upsert operations - checks for existing record by thread_id"""
+
+    model_config = _FORBID_EXTRA
 
     thread_id: uuid.UUID
     asleep_by: Optional[dt.datetime] = None
@@ -136,8 +155,8 @@ class MetricUpsertSchema(BaseModel):
     paid_productivity: Optional[float] = Field(None, ge=1, le=7)
     personal_productivity: Optional[float] = Field(None, ge=1, le=7)
     additional_metrics: Optional[dict] = None
-    naps: Optional[list[NapSchema]] = None
+    naps: Optional[list[NapInputSchema]] = None
 
     @field_serializer("naps")
-    def _serialize_naps(self, naps: Optional[list[NapSchema]]) -> list[dict] | None:
+    def _serialize_naps(self, naps: Optional[list[NapInputSchema]]) -> list[dict] | None:
         return _serialize_naps_for_db(naps)

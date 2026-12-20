@@ -29,6 +29,9 @@ RUN poetry config virtualenvs.in-project true && \
 
 COPY backend/src ./src
 COPY --from=frontend /frontend/dist ./frontend-dist
+# Commit the image is built from; /health reports it so deploy-backend.sh can confirm the new image is live
+ARG GIT_SHA="unknown"
+ENV GIT_SHA=$GIT_SHA
 ENV PYTHONPATH=/app/src \
     PATH="/app/.venv/bin:$PATH" \
     FRONTEND_DIST_DIR=/app/frontend-dist
