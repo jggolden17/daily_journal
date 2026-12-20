@@ -48,6 +48,9 @@ STORAGE_BUCKET="${STORAGE_BUCKET_PREFIX}-${GCP_PROJECT_ID}"
 FRONTEND_URL="https://storage.googleapis.com"
 FRONTEND_URL_ALT="https://${STORAGE_BUCKET}.web.app"
 CORS_ORIGINS="${FRONTEND_URL},${FRONTEND_URL_ALT}"
+# backup bucket the app reads (read-only) for the backup status view; see setup-backup.sh
+BACKUP_BUCKET_PREFIX=${BACKUP_BUCKET_PREFIX:-"daily-journal-backups"}
+BACKUP_BUCKET="${BACKUP_BUCKET_PREFIX}-${GCP_PROJECT_ID}"
 
 log_info "Deploying to Cloud Run..."
 SECRETS_ARGS="DB_PASSWORD=db-password:latest,DB_HOST=db-host:latest,DB_PORT=db-port:latest,DB_USER=db-user:latest,DB_NAME=db-name:latest,JWT_SECRET_KEY=jwt-secret-key:latest,GOOGLE_CLIENT_ID=google-client-id:latest,ENCRYPTION_KEY=encryption-key:latest"
@@ -63,6 +66,7 @@ CORS_ORIGINS: "${CORS_ORIGINS}"
 USE_SSL: "true"
 COOKIE_SECURE: "true"
 COOKIE_SAME_SITE: "none"
+BACKUP_BUCKET: "${BACKUP_BUCKET}"
 EOF
 
 if gcloud run services describe "$SERVICE_NAME" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" &>/dev/null; then

@@ -8,7 +8,10 @@ GCP_PROJECT_ID=${GCP_PROJECT_ID:-""}
 verify_and_set_gcp_project "$GCP_PROJECT_ID"
 GCP_REGION=${GCP_REGION:-"europe-west2"}
 ARTIFACT_REGISTRY_REPO=${ARTIFACT_REGISTRY_REPO:-"daily-journal"}
+# the app's service account: gets read-only access to the backup bucket (for the status view)
 SERVICE_ACCOUNT_NAME=${SERVICE_ACCOUNT_NAME:-"daily-journal-sa"}
+# dedicated writer for backups, so the public-facing app cannot delete or overwrite them
+BACKUP_SERVICE_ACCOUNT_NAME=${BACKUP_SERVICE_ACCOUNT_NAME:-"daily-journal-backup-sa"}
 BACKUP_BUCKET_PREFIX=${BACKUP_BUCKET_PREFIX:-"daily-journal-backups"}
 JOB_NAME=${JOB_NAME:-"daily-journal-backup"}
 SCHEDULER_JOB_NAME=${SCHEDULER_JOB_NAME:-"daily-journal-backup-schedule"}
@@ -16,6 +19,7 @@ IMAGE_NAME="backup-job"
 
 BACKUP_BUCKET="${BACKUP_BUCKET_PREFIX}-${GCP_PROJECT_ID}"
 SERVICE_ACCOUNT_EMAIL="${SERVICE_ACCOUNT_NAME}@${GCP_PROJECT_ID}.iam.gserviceaccount.com"
+BACKUP_SERVICE_ACCOUNT_EMAIL="${BACKUP_SERVICE_ACCOUNT_NAME}@${GCP_PROJECT_ID}.iam.gserviceaccount.com"
 FULL_IMAGE_NAME="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/${IMAGE_NAME}:latest"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BACKUP_DIR="${SCRIPT_DIR}/../backup"
@@ -71,20 +75,43 @@ if gsutil ls -b "gs://$BACKUP_BUCKET" &>/dev/null; then
 else
     gsutil mb -p "$GCP_PROJECT_ID" -l "$GCP_REGION" "gs://$BACKUP_BUCKET"
     log_info "  > Created backup bucket: $BACKUP_BUCKET"
-    
-    LIFECYCLE_CONFIG_FILE="${SCRIPT_DIR}/backup-lifecycle-config.json"
-    gsutil lifecycle set "$LIFECYCLE_CONFIG_FILE" "gs://$BACKUP_BUCKET"
-    log_info "  > Applied lifecycle policy: delete timestamped backups older than 30 days"
 fi
+
+# applied on every run so fixes to the policy reach existing buckets
+LIFECYCLE_CONFIG_FILE="${SCRIPT_DIR}/backup-lifecycle-config.json"
+gsutil lifecycle set "$LIFECYCLE_CONFIG_FILE" "gs://$BACKUP_BUCKET"
+log_info "  > Applied lifecycle policy: delete timestamped backups (backup-*) older than 90 days"
 log_info ""
 
-log_info "Granting storage permissions to service account..."
-gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+log_info "Setting up backup service account..."
+if gcloud iam service-accounts describe "$BACKUP_SERVICE_ACCOUNT_EMAIL" --project="$GCP_PROJECT_ID" &>/dev/null; then
+    log_info "  > Service account '$BACKUP_SERVICE_ACCOUNT_NAME' already exists"
+else
+    gcloud iam service-accounts create "$BACKUP_SERVICE_ACCOUNT_NAME" \
+        --display-name="Daily Journal backup job" \
+        --project="$GCP_PROJECT_ID"
+    log_info "  > Created service account: $BACKUP_SERVICE_ACCOUNT_EMAIL"
+fi
+
+for secret in "${REQUIRED_SECRETS[@]}"; do
+    gcloud secrets add-iam-policy-binding "$secret" \
+        --member="serviceAccount:$BACKUP_SERVICE_ACCOUNT_EMAIL" \
+        --role="roles/secretmanager.secretAccessor" \
+        --project="$GCP_PROJECT_ID" &>/dev/null
+done
+log_info "  > Granted access to database secrets"
+
+log_info "Granting bucket-scoped storage permissions..."
+# backup job: write/overwrite objects in the backup bucket only
+gsutil iam ch "serviceAccount:${BACKUP_SERVICE_ACCOUNT_EMAIL}:objectAdmin" "gs://$BACKUP_BUCKET"
+# app: read-only, for the backup status view
+gsutil iam ch "serviceAccount:${SERVICE_ACCOUNT_EMAIL}:objectViewer" "gs://$BACKUP_BUCKET"
+# the app previously had project-wide objectAdmin, which let it delete backups
+gcloud projects remove-iam-policy-binding "$GCP_PROJECT_ID" \
     --member="serviceAccount:$SERVICE_ACCOUNT_EMAIL" \
     --role="roles/storage.objectAdmin" \
-    --condition=None \
-    &>/dev/null || true
-log_info "  > Granted storage.objectAdmin role to service account"
+    --condition=None &>/dev/null || true
+log_info "  > Backup SA: objectAdmin on bucket; app SA: objectViewer on bucket (project-wide objectAdmin removed)"
 log_info ""
 
 log_info "Building backup job Docker image..."
@@ -115,7 +142,7 @@ if gcloud run jobs describe "$JOB_NAME" --region="$GCP_REGION" --project="$GCP_P
     if ! gcloud run jobs update "$JOB_NAME" \
         --image="$FULL_IMAGE_NAME" \
         --region="$GCP_REGION" \
-        --service-account="$SERVICE_ACCOUNT_EMAIL" \
+        --service-account="$BACKUP_SERVICE_ACCOUNT_EMAIL" \
         --set-secrets="$SECRETS_ARGS" \
         --set-env-vars="GCS_BUCKET=$BACKUP_BUCKET" \
         --memory="512Mi" \
@@ -132,7 +159,7 @@ else
     if ! gcloud run jobs create "$JOB_NAME" \
         --image="$FULL_IMAGE_NAME" \
         --region="$GCP_REGION" \
-        --service-account="$SERVICE_ACCOUNT_EMAIL" \
+        --service-account="$BACKUP_SERVICE_ACCOUNT_EMAIL" \
         --set-secrets="$SECRETS_ARGS" \
         --set-env-vars="GCS_BUCKET=$BACKUP_BUCKET" \
         --memory="512Mi" \
@@ -203,6 +230,7 @@ log_info "  ✓ Cloud Storage Bucket: gs://$BACKUP_BUCKET"
 log_info "  ✓ Cloud Run Job: $JOB_NAME"
 log_info "  ✓ Cloud Scheduler Job: $SCHEDULER_JOB_NAME"
 log_info "  ✓ Schedule: $SCHEDULE (Daily at 2 AM UTC)"
+log_info "  ✓ Backup writer SA: $BACKUP_SERVICE_ACCOUNT_EMAIL"
 log_info ""
 log_info "Trigger manually: gcloud run jobs execute $JOB_NAME --region $GCP_REGION"
 log_info ""
