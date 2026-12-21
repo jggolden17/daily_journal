@@ -38,6 +38,9 @@ export const SECOND_SERIES = '#7b9669';
 export const WHISKER = '#93ab84';
 /** Neutral for "not rated", gridlines stay lighter. */
 export const NOT_RATED = '#d1d5db';
+/** Placeholder bars for a productivity part with no score that day: paid darker, personal lighter. */
+export const MISSING_PAID = '#bcc1c8';
+export const MISSING_PERSONAL = '#dfe2e6';
 export const GRID = '#eef0f2';
 /** Awake in sleep stages: an outline only, never a fill. */
 export const AWAKE_OUTLINE = '#9aa3ad';

@@ -100,6 +100,33 @@ export function stackProductivity(days: readonly MetricDay[]): ProductivityStack
   });
 }
 
+/** Height of the grey placeholder drawn for a missing productivity part. */
+export const PLACEHOLDER_SCORE = 4;
+
+export interface MissingParts {
+  paid: boolean;
+  personal: boolean;
+}
+
+/**
+ * Which parts get a placeholder bar: paid on days without a paid score (weekdays only when `skipPaidAtWeekends`),
+ * personal on any day without one.
+ *
+ * Only days before `today` count; today and later are not missing yet. Placeholders never enter averages.
+ */
+export function missingProductivity(days: readonly MetricDay[], today: string, { skipPaidAtWeekends }: { skipPaidAtWeekends: boolean }): MissingParts[] {
+  return days.map((d) => {
+    if (d.date >= today) return { paid: false, personal: false };
+    const [y, m, day] = d.date.split('-').map(Number);
+    const dow = new Date(y, m - 1, day).getDay();
+    const weekday = dow >= 1 && dow <= 5;
+    return {
+      paid: (weekday || !skipPaidAtWeekends) && d.metrics?.paid_productivity == null,
+      personal: d.metrics?.personal_productivity == null,
+    };
+  });
+}
+
 /** Index of the last day with both parts, for placing the right-end labels; else the last with any. */
 export function labelAnchor(stacks: readonly ProductivityStack[]): number | null {
   for (let i = stacks.length - 1; i >= 0; i--) if (stacks[i].paid && stacks[i].personal) return i;
