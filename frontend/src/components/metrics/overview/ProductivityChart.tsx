@@ -1,14 +1,17 @@
 // Paid (accent) at the base, personal (sage) on top, out of 14; or one of them alone, out of 7.
+// A missing part is drawn as a grey placeholder at 4 that never enters the average.
 import { useState } from 'react';
-import { JADE, SECOND_SERIES } from '../../../theme';
+import { JADE, MISSING_PAID, MISSING_PERSONAL, SECOND_SERIES } from '../../../theme';
 import { mean, type MetricDay } from '../../../utils/metricDays';
+import { localDateKey } from '../../../utils/reflectionStatus';
+import { useSettings } from '../../../utils/settings';
 import { ChartTooltip } from '../../charts/ChartTooltip';
 import { useElementWidth } from '../../charts/useElementWidth';
 import { ChartCard, LegendItem, Segmented, SquareSwatch } from './ChartCard';
 import { EmptyChart, RefLine, TipBody, XDateTicks, YGrid } from './chartKit';
 import { X_AXIS_SPACE, dayScale, linear, type Margins } from './chartGeometry';
 import { useDayPointer } from './useDayPointer';
-import { formatDayDate, labelAnchor, stackProductivity } from './overviewMaths';
+import { PLACEHOLDER_SCORE, formatDayDate, labelAnchor, missingProductivity, stackProductivity } from './overviewMaths';
 
 const M: Margins = { l: 24, r: 60, t: 10, b: X_AXIS_SPACE };
 
@@ -43,6 +46,7 @@ function endLabels(paid: number, personal: number, y: (v: number) => number): Ar
 export function ProductivityChart({ days }: { days: MetricDay[] }) {
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const [show, setShow] = useState<Show>('both');
+  const [settings] = useSettings();
   const height = (width < 500 ? 220 : 240) + X_AXIS_SPACE - 20;
   // Hiding one part leaves the other drawn alone on a 0-7 scale.
   const full = stackProductivity(days);
@@ -53,6 +57,20 @@ export function ProductivityChart({ days }: { days: MetricDay[] }) {
     return { ...st, paid, personal, total: paid || personal ? paid + personal : null };
   });
   const avg = mean(stacks.map((s) => s.total));
+  // Drawn heights: the score, or the placeholder when that part is missing and shown.
+  const missing = missingProductivity(days, localDateKey(new Date()), { skipPaidAtWeekends: settings.skipPaidAtWeekends });
+  const drawn = stacks.map((st, i) => {
+    const paidGhost = show !== 'personal' && missing[i].paid;
+    const personalGhost = show !== 'paid' && missing[i].personal;
+    return {
+      paid: paidGhost ? PLACEHOLDER_SCORE : st.paid,
+      personal: personalGhost ? PLACEHOLDER_SCORE : st.personal,
+      paidGhost,
+      personalGhost,
+    };
+  });
+  const anyPaidGhost = drawn.some((d) => d.paidGhost);
+  const anyPersonalGhost = drawn.some((d) => d.personalGhost);
   const top = show === 'both' ? 14 : 7;
   const scale = dayScale(days.length, width, M);
   const y = linear(0, top, height - M.b, M.t);
@@ -61,14 +79,17 @@ export function ProductivityChart({ days }: { days: MetricDay[] }) {
   const bw = scale.step >= 4 ? Math.max(2, Math.min(14, scale.step - 3)) : Math.max(0.8, scale.step);
   const gap = bw >= 4 ? GAP : 0;
   const anchor = labelAnchor(stacks);
-  const labels = anchor == null || show !== 'both' ? [] : endLabels(stacks[anchor].paid, stacks[anchor].personal, y);
+  const labels =
+    anchor == null || show !== 'both'
+      ? []
+      : endLabels(drawn[anchor].paid, drawn[anchor].personal, y).filter((l) => (l.text === 'Paid' ? !drawn[anchor].paidGhost : !drawn[anchor].personalGhost));
 
   const s = active != null ? stacks[active] : null;
   const tip =
     active != null && s
       ? {
           x: scale.cx(active),
-          y: y(s.total ?? 0),
+          y: y(drawn[active].paid + drawn[active].personal),
           content: (
             <TipBody
               title={formatDayDate(s.date)}
@@ -89,14 +110,16 @@ export function ProductivityChart({ days }: { days: MetricDay[] }) {
       right={<Segmented label="Show" options={SHOW} value={show} onChange={setShow} />}
       details={
         show === 'both'
-          ? `Paid and personal stacked, so the bar is overall out of 14. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
-          : `Your ${show} productivity, 1–7. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
+          ? `Paid and personal stacked, so the bar is overall out of 14. Grey bars at 4 mark a missing score${settings.skipPaidAtWeekends ? ' (paid on weekdays only)' : ''} and don't count towards the average. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
+          : `Your ${show} productivity, 1–7. Grey bars at 4 mark a missing score${show === 'paid' && settings.skipPaidAtWeekends ? ' on a weekday' : ''} and don't count towards the average. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
       }
       legend={
         avg != null ? (
           <>
             {show !== 'personal' && <LegendItem swatch={<SquareSwatch colour={JADE.accent} />}>Paid</LegendItem>}
             {show !== 'paid' && <LegendItem swatch={<SquareSwatch colour={SECOND_SERIES} />}>Personal</LegendItem>}
+            {anyPaidGhost && <LegendItem swatch={<SquareSwatch colour={MISSING_PAID} />}>No paid score</LegendItem>}
+            {anyPersonalGhost && <LegendItem swatch={<SquareSwatch colour={MISSING_PERSONAL} />}>No personal score</LegendItem>}
           </>
         ) : undefined
       }
@@ -109,19 +132,21 @@ export function ProductivityChart({ days }: { days: MetricDay[] }) {
             {highlight}
             <YGrid ticks={show === 'both' ? [0, 7, 14] : [0, 4, 7]} y={y} x0={scale.x0} x1={scale.x1} baseline={0} />
             <XDateTicks dates={dates} cx={scale.cx} step={scale.step} y={height - M.b} />
-            {stacks.map((st, i) => {
-              if (st.total == null) return null;
+            {drawn.map((d, i) => {
+              if (!d.paid && !d.personal) return null;
               const x = scale.cx(i) - bw / 2;
               const rad = bw >= 6 ? 3 : 0;
+              const paidFill = d.paidGhost ? MISSING_PAID : JADE.accent;
+              const personalFill = d.personalGhost ? MISSING_PERSONAL : SECOND_SERIES;
               return (
-                <g key={st.date}>
-                  {st.paid > 0 &&
-                    (st.personal > 0 ? (
-                      <rect x={x} y={y(st.paid)} width={bw} height={y(0) - y(st.paid)} fill={JADE.accent} />
+                <g key={stacks[i].date}>
+                  {d.paid > 0 &&
+                    (d.personal > 0 ? (
+                      <rect x={x} y={y(d.paid)} width={bw} height={y(0) - y(d.paid)} fill={paidFill} />
                     ) : (
-                      <path d={topRounded(x, bw, y(st.paid), y(0), rad)} fill={JADE.accent} />
+                      <path d={topRounded(x, bw, y(d.paid), y(0), rad)} fill={paidFill} />
                     ))}
-                  {st.personal > 0 && <path d={topRounded(x, bw, y(st.paid + st.personal), y(st.paid) - (st.paid ? gap : 0), rad)} fill={SECOND_SERIES} />}
+                  {d.personal > 0 && <path d={topRounded(x, bw, y(d.paid + d.personal), y(d.paid) - (d.paid ? gap : 0), rad)} fill={personalFill} />}
                 </g>
               );
             })}

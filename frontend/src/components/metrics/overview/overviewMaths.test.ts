@@ -7,6 +7,7 @@ import {
   dateTicks,
   formatHours,
   labelAnchor,
+  missingProductivity,
   moodBand,
   moodVolPoints,
   niceDomain,
@@ -81,6 +82,36 @@ describe('productivity', () => {
     expect(s.map((x) => x.total)).toEqual([5, null, 7, 6]);
     expect(s[0]).toMatchObject({ paid: 0, personal: 5 });
     expect(labelAnchor(s)).toBe(2);
+  });
+
+  it('marks missing paid on weekdays and missing personal on any day, before today only', () => {
+    // Fri 4 Dec to Tue 8 Dec; today is Tue 8 Dec.
+    const ds = days('2026-12-04', '2026-12-08', [
+      { date: '2026-12-04', paid_productivity: 5 },
+      { date: '2026-12-05', personal_productivity: 4 },
+      { date: '2026-12-07', paid_productivity: 6, personal_productivity: 3 },
+    ]);
+    expect(missingProductivity(ds, '2026-12-08', { skipPaidAtWeekends: true })).toEqual([
+      { paid: false, personal: true },
+      { paid: false, personal: false },
+      { paid: false, personal: true },
+      { paid: false, personal: false },
+      { paid: false, personal: false },
+    ]);
+  });
+
+  it('leaves placeholders out of the totals', () => {
+    const ds = days('2026-12-07', '2026-12-08', [{ date: '2026-12-08', paid_productivity: 6 }]);
+    expect(stackProductivity(ds).map((x) => x.total)).toEqual([null, 6]);
+    expect(missingProductivity(ds, '2026-12-09', { skipPaidAtWeekends: true })).toEqual([
+      { paid: true, personal: true },
+      { paid: false, personal: true },
+    ]);
+  });
+
+  it('marks missing paid at weekends when paid is tracked at weekends', () => {
+    const ds = days('2026-12-05', '2026-12-05', []);
+    expect(missingProductivity(ds, '2026-12-08', { skipPaidAtWeekends: false })).toEqual([{ paid: true, personal: true }]);
   });
 });
 
