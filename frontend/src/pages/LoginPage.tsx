@@ -71,6 +71,7 @@ export function LoginPage() {
             ) : (
               <GoogleLogin
                 key={location.pathname}
+                use_fedcm_for_button
                 onSuccess={handleGoogleSuccess}
                 onError={handleGoogleError}
               />

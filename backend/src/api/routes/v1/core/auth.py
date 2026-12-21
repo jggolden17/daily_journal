@@ -221,10 +221,17 @@ async def logout(
     session: DBSessionDep,
 ) -> None:
     """
-    Logout endpoint. Revokes refresh token from database and clears auth cookies
+    Logout endpoint. Revokes this device's refresh token and clears auth cookies
     """
-    refresh_token_service = RefreshTokensService(session)
-    await refresh_token_service.revoke_all_user_tokens(current_user.id)
+    # Only this device: signing out on the laptop must not sign the phone out.
+    refresh_token_str = get_refresh_token_from_cookie(request)
+    if refresh_token_str:
+        refresh_token_service = RefreshTokensService(session)
+        record = await refresh_token_service.get_refresh_token_by_hash(
+            hash_refresh_token(refresh_token_str)
+        )
+        if record is not None and record.user_id == current_user.id:
+            await refresh_token_service.revoke_refresh_token(record.id)
 
     clear_auth_cookies(response)
 

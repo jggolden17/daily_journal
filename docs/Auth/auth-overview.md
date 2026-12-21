@@ -21,7 +21,7 @@ _To do_: make diagram
 
 1. User visits the application and clicks "Sign in with Google"
 2. The frontend uses the `@react-oauth/google` library to render Google's OAuth button
-3. The Google OAuth SDK handles the authentication popup/modal
+3. The Google OAuth SDK handles the authentication. The button uses FedCM (`use_fedcm_for_button`): Chrome shows its own account sheet, which also works in the installed PWA, where a popup cannot hand the credential back. Browsers without FedCM fall back to the popup.
 
 ### Step 2: Google Returns ID Token
 
@@ -49,7 +49,7 @@ After verifying the Google token and ensuring the user exists, the backend:
 
 1. Generates a **JWT access token** using the user's UUID
 2. Signs it with a secret key (`JWT_SECRET_KEY`)
-3. Sets expiration time
+3. Sets expiration time (15-minute access token; a 90-day refresh token renewed on each use, so a device stays signed in until 90 days unused or a sign-out, which revokes only that device's refresh token)
 4. Returns both the token and user information
 
 ### Step 6: Frontend Stores Token

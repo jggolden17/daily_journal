@@ -29,7 +29,7 @@ JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(
     os.environ.get("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "15")
 )
 JWT_REFRESH_TOKEN_EXPIRE_DAYS = int(
-    os.environ.get("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "7")
+    os.environ.get("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "90")
 )
 
 # cookie config
