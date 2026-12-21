@@ -100,8 +100,9 @@ export function stackProductivity(days: readonly MetricDay[]): ProductivityStack
   });
 }
 
-/** Height of the grey placeholder drawn for a missing productivity part. */
-export const PLACEHOLDER_SCORE = 4;
+/** Heights of the grey placeholders for a missing part: a typical day when nothing was logged. */
+export const PLACEHOLDER_PAID = 4;
+export const PLACEHOLDER_PERSONAL = 2;
 
 export interface MissingParts {
   paid: boolean;
@@ -112,17 +113,22 @@ export interface MissingParts {
  * Which parts get a placeholder bar: paid on days without a paid score (weekdays only when `skipPaidAtWeekends`),
  * personal on any day without one.
  *
- * Only days before `today` count; today and later are not missing yet. Placeholders never enter averages.
+ * Each part counts from its first logged score (`firstPaid`, `firstPersonal`; null means never, so no placeholders)
+ * up to the day before `today`. Placeholders never enter averages.
  */
-export function missingProductivity(days: readonly MetricDay[], today: string, { skipPaidAtWeekends }: { skipPaidAtWeekends: boolean }): MissingParts[] {
+export function missingProductivity(
+  days: readonly MetricDay[],
+  today: string,
+  { skipPaidAtWeekends, firstPaid, firstPersonal }: { skipPaidAtWeekends: boolean; firstPaid: string | null; firstPersonal: string | null },
+): MissingParts[] {
   return days.map((d) => {
     if (d.date >= today) return { paid: false, personal: false };
     const [y, m, day] = d.date.split('-').map(Number);
     const dow = new Date(y, m - 1, day).getDay();
     const weekday = dow >= 1 && dow <= 5;
     return {
-      paid: (weekday || !skipPaidAtWeekends) && d.metrics?.paid_productivity == null,
-      personal: d.metrics?.personal_productivity == null,
+      paid: firstPaid != null && d.date >= firstPaid && (weekday || !skipPaidAtWeekends) && d.metrics?.paid_productivity == null,
+      personal: firstPersonal != null && d.date >= firstPersonal && d.metrics?.personal_productivity == null,
     };
   });
 }

@@ -1,17 +1,18 @@
 // Paid (accent) at the base, personal (sage) on top, out of 14; or one of them alone, out of 7.
-// A missing part is drawn as a grey placeholder at 4 that never enters the average.
+// A missing part is drawn as a grey placeholder (paid 4, personal 2) that never enters the average.
 import { useState } from 'react';
 import { JADE, MISSING_PAID, MISSING_PERSONAL, SECOND_SERIES } from '../../../theme';
 import { mean, type MetricDay } from '../../../utils/metricDays';
 import { localDateKey } from '../../../utils/reflectionStatus';
 import { useSettings } from '../../../utils/settings';
+import { useFirstProductivityDates } from '../../../hooks/useFirstProductivityDates';
 import { ChartTooltip } from '../../charts/ChartTooltip';
 import { useElementWidth } from '../../charts/useElementWidth';
 import { ChartCard, LegendItem, Segmented, SquareSwatch } from './ChartCard';
 import { EmptyChart, RefLine, TipBody, XDateTicks, YGrid } from './chartKit';
 import { X_AXIS_SPACE, dayScale, linear, type Margins } from './chartGeometry';
 import { useDayPointer } from './useDayPointer';
-import { PLACEHOLDER_SCORE, formatDayDate, labelAnchor, missingProductivity, stackProductivity } from './overviewMaths';
+import { PLACEHOLDER_PAID, PLACEHOLDER_PERSONAL, formatDayDate, labelAnchor, missingProductivity, stackProductivity } from './overviewMaths';
 
 const M: Margins = { l: 24, r: 60, t: 10, b: X_AXIS_SPACE };
 
@@ -47,6 +48,7 @@ export function ProductivityChart({ days }: { days: MetricDay[] }) {
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const [show, setShow] = useState<Show>('both');
   const [settings] = useSettings();
+  const first = useFirstProductivityDates();
   const height = (width < 500 ? 220 : 240) + X_AXIS_SPACE - 20;
   // Hiding one part leaves the other drawn alone on a 0-7 scale.
   const full = stackProductivity(days);
@@ -58,13 +60,17 @@ export function ProductivityChart({ days }: { days: MetricDay[] }) {
   });
   const avg = mean(stacks.map((s) => s.total));
   // Drawn heights: the score, or the placeholder when that part is missing and shown.
-  const missing = missingProductivity(days, localDateKey(new Date()), { skipPaidAtWeekends: settings.skipPaidAtWeekends });
+  const missing = missingProductivity(days, localDateKey(new Date()), {
+    skipPaidAtWeekends: settings.skipPaidAtWeekends,
+    firstPaid: first?.paid ?? null,
+    firstPersonal: first?.personal ?? null,
+  });
   const drawn = stacks.map((st, i) => {
     const paidGhost = show !== 'personal' && missing[i].paid;
     const personalGhost = show !== 'paid' && missing[i].personal;
     return {
-      paid: paidGhost ? PLACEHOLDER_SCORE : st.paid,
-      personal: personalGhost ? PLACEHOLDER_SCORE : st.personal,
+      paid: paidGhost ? PLACEHOLDER_PAID : st.paid,
+      personal: personalGhost ? PLACEHOLDER_PERSONAL : st.personal,
       paidGhost,
       personalGhost,
     };
@@ -110,8 +116,8 @@ export function ProductivityChart({ days }: { days: MetricDay[] }) {
       right={<Segmented label="Show" options={SHOW} value={show} onChange={setShow} />}
       details={
         show === 'both'
-          ? `Paid and personal stacked, so the bar is overall out of 14. Grey bars at 4 mark a missing score${settings.skipPaidAtWeekends ? ' (paid on weekdays only)' : ''} and don't count towards the average. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
-          : `Your ${show} productivity, 1–7. Grey bars at 4 mark a missing score${show === 'paid' && settings.skipPaidAtWeekends ? ' on a weekday' : ''} and don't count towards the average. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
+          ? `Paid and personal stacked, so the bar is overall out of 14. Grey bars mark a missing score since you started logging (paid at 4${settings.skipPaidAtWeekends ? ', weekdays only' : ''}; personal at 2) and don't count towards the average. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
+          : `Your ${show} productivity, 1–7. Grey bars at ${show === 'paid' ? 4 : 2} mark a missing score${show === 'paid' && settings.skipPaidAtWeekends ? ' on a weekday' : ''} since you started logging it, and don't count towards the average. Dashed: your average${avg != null ? ` (${avg.toFixed(1)})` : ''}. Tap a day for its values.`
       }
       legend={
         avg != null ? (

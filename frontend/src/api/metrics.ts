@@ -160,6 +160,24 @@ export const metricsApi = {
   },
 
   /**
+   * Get the first dates with a paid and with a personal productivity score (all-time), or null for never.
+   */
+  async getFirstProductivityDates(): Promise<{ paid: string | null; personal: string | null }> {
+    let paid: string | null = null;
+    let personal: string | null = null;
+    // Oldest first, a page at a time, until both are found: usually the first page.
+    for (let page = 1; ; page++) {
+      const params = new URLSearchParams({ sort_by: 'date', sort_direction: 'asc', page_size: '200', current_page: String(page) });
+      const response = await apiClient.get<PaginatedResponse<MetricResponse>>(`/latest/metrics?${params.toString()}`);
+      for (const m of response.data) {
+        if (paid == null && m.paid_productivity != null) paid = m.date ?? null;
+        if (personal == null && m.personal_productivity != null) personal = m.date ?? null;
+      }
+      if ((paid != null && personal != null) || page >= response.total_pages) return { paid, personal };
+    }
+  },
+
+  /**
    * Get the earliest metrics date for the current user (all-time).
    */
   async getEarliestDate(): Promise<string | null> {

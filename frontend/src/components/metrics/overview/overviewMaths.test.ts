@@ -91,7 +91,7 @@ describe('productivity', () => {
       { date: '2026-12-05', personal_productivity: 4 },
       { date: '2026-12-07', paid_productivity: 6, personal_productivity: 3 },
     ]);
-    expect(missingProductivity(ds, '2026-12-08', { skipPaidAtWeekends: true })).toEqual([
+    expect(missingProductivity(ds, '2026-12-08', { skipPaidAtWeekends: true, firstPaid: '2026-01-01', firstPersonal: '2026-01-01' })).toEqual([
       { paid: false, personal: true },
       { paid: false, personal: false },
       { paid: false, personal: true },
@@ -103,15 +103,25 @@ describe('productivity', () => {
   it('leaves placeholders out of the totals', () => {
     const ds = days('2026-12-07', '2026-12-08', [{ date: '2026-12-08', paid_productivity: 6 }]);
     expect(stackProductivity(ds).map((x) => x.total)).toEqual([null, 6]);
-    expect(missingProductivity(ds, '2026-12-09', { skipPaidAtWeekends: true })).toEqual([
+    expect(missingProductivity(ds, '2026-12-09', { skipPaidAtWeekends: true, firstPaid: '2026-01-01', firstPersonal: '2026-01-01' })).toEqual([
       { paid: true, personal: true },
       { paid: false, personal: true },
     ]);
   });
 
+  it('starts each part at its first logged score', () => {
+    // Mon 7 Dec to Wed 9 Dec: paid first logged 8 Dec, personal never.
+    const ds = days('2026-12-07', '2026-12-09', []);
+    expect(missingProductivity(ds, '2026-12-10', { skipPaidAtWeekends: true, firstPaid: '2026-12-08', firstPersonal: null })).toEqual([
+      { paid: false, personal: false },
+      { paid: true, personal: false },
+      { paid: true, personal: false },
+    ]);
+  });
+
   it('marks missing paid at weekends when paid is tracked at weekends', () => {
     const ds = days('2026-12-05', '2026-12-05', []);
-    expect(missingProductivity(ds, '2026-12-08', { skipPaidAtWeekends: false })).toEqual([{ paid: true, personal: true }]);
+    expect(missingProductivity(ds, '2026-12-08', { skipPaidAtWeekends: false, firstPaid: '2026-01-01', firstPersonal: '2026-01-01' })).toEqual([{ paid: true, personal: true }]);
   });
 });
 
