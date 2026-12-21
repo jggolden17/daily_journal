@@ -3,8 +3,8 @@
 import asyncio
 import datetime as dt
 
-from api.services.health.reader import HealthReader, build_engine
-from api.services.health.sources import apply_user_save, plan_fill
+from api.services.health.reader import HealthDay, HealthReader, build_engine
+from api.services.health.sources import apply_user_save, google_values, plan_fill
 
 _T1 = dt.datetime(2000, 7, 2, 22, 15, tzinfo=dt.timezone.utc)
 _T2 = dt.datetime(2000, 7, 2, 22, 45, tzinfo=dt.timezone.utc)
@@ -36,6 +36,69 @@ def test_fill_fills_a_field_the_user_cleared_back_to_empty():
 
 def test_fill_never_clears_a_value_fitbit_no_longer_has():
     assert plan_fill(stored={"asleep_by": _T1}, sources={"asleep_by": "google"}, google={}) is None
+
+
+def _night(end: dt.datetime, last_asleep: dt.datetime | None) -> HealthDay:
+    return HealthDay(
+        date=end.date(), sleep_onset=_T1, sleep_end=end, sleep_last_asleep_end=last_asleep, sleep_minutes_asleep=None,
+        sleep_deep_minutes=None, sleep_light_minutes=None, sleep_rem_minutes=None, steps=None,
+        active_zone_minutes=None, exercise_sessions=None, exercise_minutes=None, resting_heart_rate=None,
+        hrv_avg_ms=None, naps=(),
+    )
+
+
+_END = dt.datetime(2000, 7, 3, 6, 0, tzinfo=dt.timezone.utc)
+
+
+def test_a_night_ending_awake_in_bed_gives_wake_and_out_of_bed_times():
+    values = google_values(_night(end=_END, last_asleep=_END - dt.timedelta(minutes=12)))
+    assert values["awoke_at"] == _END - dt.timedelta(minutes=12)
+    assert values["out_of_bed_at"] == _END
+
+
+def test_a_night_ending_asleep_gives_no_out_of_bed_time():
+    for last_asleep in (_END, _END - dt.timedelta(seconds=30), None):
+        values = google_values(_night(end=_END, last_asleep=last_asleep))
+        assert values["awoke_at"] == _END
+        assert "out_of_bed_at" not in values
+
+
+def test_fill_skips_an_out_of_bed_time_before_the_users_wake_time():
+    google = {"awoke_at": _T1, "out_of_bed_at": _T2}
+    late_wake = _T2 + dt.timedelta(minutes=30)
+    update = plan_fill(stored={"awoke_at": late_wake}, sources={"awoke_at": "manual"}, google=google)
+    assert update is None
+    update = plan_fill(stored={"awoke_at": _T1}, sources={"awoke_at": "manual"}, google=google)
+    assert update is not None and update.values == {"out_of_bed_at": _T2}
+
+
+def test_fill_moves_a_fitbit_wake_time_back_when_the_night_ended_awake():
+    # Earlier fills used the sleep log's end as the wake time; a refresh moves it to the last asleep stage.
+    update = plan_fill(stored={"awoke_at": _T2}, sources={"awoke_at": "google"}, google={"awoke_at": _T1, "out_of_bed_at": _T2})
+    assert update is not None
+    assert update.values == {"awoke_at": _T1, "out_of_bed_at": _T2}
+    assert update.field_sources == {"awoke_at": "google", "out_of_bed_at": "google"}
+
+
+def test_typing_a_wake_time_after_fitbits_out_of_bed_time_clears_it():
+    stored = {"awoke_at": _T1, "out_of_bed_at": _T2}
+    sources = {"awoke_at": "google", "out_of_bed_at": "google"}
+    late_wake = _T2 + dt.timedelta(minutes=10)
+    update = apply_user_save(stored=stored, sources=sources, incoming={"awoke_at": late_wake})
+    assert update.values == {"awoke_at": late_wake, "out_of_bed_at": None}
+    assert update.field_sources == {"awoke_at": "manual"}
+    # A whole-day save resending Fitbit's out-of-bed time clears it too.
+    update = apply_user_save(stored=stored, sources=sources, incoming={"awoke_at": late_wake, "out_of_bed_at": _T2})
+    assert update.values["out_of_bed_at"] is None
+
+
+def test_typing_an_earlier_wake_time_keeps_fitbits_out_of_bed_time():
+    stored = {"awoke_at": _T1, "out_of_bed_at": _T2}
+    sources = {"awoke_at": "google", "out_of_bed_at": "google"}
+    early_wake = _T1 - dt.timedelta(minutes=10)
+    update = apply_user_save(stored=stored, sources=sources, incoming={"awoke_at": early_wake})
+    assert update.values == {"awoke_at": early_wake}
+    assert update.field_sources == {"awoke_at": "manual", "out_of_bed_at": "google"}
 
 
 def test_save_compares_to_the_minute():

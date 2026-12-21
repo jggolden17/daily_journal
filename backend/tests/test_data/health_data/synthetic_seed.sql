@@ -1,8 +1,9 @@
 -- Synthetic seed for consumer-app tests. Every value is made up; none comes from a real person.
 -- Load into a fresh database after applying migrations/*.sql in order. Payloads mirror the API shapes the views parse.
 --
--- 2000-07-03: main sleep with stages (wake-up date, BST offset), a nap, an exercise session, vitals, activity rollups.
+-- 2000-07-03: main sleep with stages (wake-up date, BST offset; last asleep 05:50 UTC, awake in bed until 06:00), a nap, an exercise session, vitals, activity rollups.
 -- 2000-07-04: steps but no sleep; one exercise session marked deleted upstream (hidden by the views).
+-- recent_intraday: heart rate every 5 s through the 2000-07-03 run (11:00-11:30 UTC), 361 samples, compact format.
 -- sync_runs: an older successful daily run, then a failed one (relative to now(), so the backup is not stale).
 
 insert into data_points (data_type, point_key, civil_date, start_time, end_time, source, payload, payload_sha256) values
@@ -12,7 +13,12 @@ insert into data_points (data_type, point_key, civil_date, start_time, end_time,
     '{"dataPointName": "synthetic-sleep-main", "sleep": {
         "interval": {"startTime": "2000-07-02T22:00:00Z", "startUtcOffset": "3600s",
                      "endTime": "2000-07-03T06:00:00Z", "endUtcOffset": "3600s"},
-        "type": "STAGES", "stages": [],
+        "type": "STAGES", "stages": [
+            {"type": "AWAKE", "startTime": "2000-07-02T22:00:00Z", "endTime": "2000-07-02T22:15:00Z"},
+            {"type": "LIGHT", "startTime": "2000-07-02T22:15:00Z", "endTime": "2000-07-03T01:00:00Z"},
+            {"type": "DEEP", "startTime": "2000-07-03T01:00:00Z", "endTime": "2000-07-03T02:20:00Z"},
+            {"type": "REM", "startTime": "2000-07-03T02:20:00Z", "endTime": "2000-07-03T05:50:00Z"},
+            {"type": "AWAKE", "startTime": "2000-07-03T05:50:00Z", "endTime": "2000-07-03T06:00:00Z"}],
         "metadata": {"stagesStatus": "SUCCEEDED", "processed": true, "mainSleep": true},
         "summary": {"minutesInSleepPeriod": "480", "minutesAsleep": "440", "minutesAwake": "40",
                     "minutesToFallAsleep": "15", "minutesAfterWakeUp": "5",
@@ -111,6 +117,24 @@ insert into daily_rollups (data_type, civil_date, payload, payload_sha256) value
       "steps": {"countSum": "2000"}}',
     'synthetic-r4'
 );
+
+-- Compact rows are [start_epoch_s, end_epoch_s | null, source_index, bpm as a string]; 962622000 = 2000-07-03 11:00 UTC.
+-- Made-up curve: a 5-minute ramp from 100 to 150 bpm, then 150 +/- 5.
+insert into recent_intraday (data_type, civil_date, point_count, compact, payload_sha256)
+select
+    'heart-rate', '2000-07-03', count(*),
+    jsonb_build_object(
+        'fields', jsonb_build_array('beatsPerMinute'),
+        'sources', jsonb_build_array(
+            '{"recordingMethod": "PASSIVELY_MEASURED", "device": {"displayName": "Synthetic Band"}, "platform": "FITBIT"}'::jsonb
+        ),
+        'rows', jsonb_agg(jsonb_build_array(962622000 + i * 5, null, 0, bpm::text) order by i)
+    ),
+    'synthetic-i1'
+from (
+    select i, case when i < 60 then 100 + i * 50 / 60 else 150 + round(5 * sin(i / 10.0))::int end as bpm
+    from generate_series(0, 360) as i
+) samples;
 
 insert into sync_runs (kind, started_at, finished_at, status, window_start, window_end, stats, error) values
 ('daily', now() - interval '12 hours', now() - interval '12 hours' + interval '2 minutes', 'success',

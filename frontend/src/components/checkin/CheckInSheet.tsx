@@ -214,7 +214,9 @@ export function CheckInSheet({
   const TitleIcon = flow === 'morning' ? SunIcon : MoonIcon;
   const asleep = formatTime(today.asleep_by);
   const awoke = formatTime(today.awoke_at);
-  const fromFitbit = today.field_sources?.asleep_by === 'google' || today.field_sources?.awoke_at === 'google';
+  const up = formatTime(today.out_of_bed_at);
+  const sources = today.field_sources;
+  const fromFitbit = sources?.asleep_by === 'google' || sources?.awoke_at === 'google' || sources?.out_of_bed_at === 'google';
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
@@ -247,6 +249,7 @@ export function CheckInSheet({
                     {asleep && awoke ? (
                       <p className="mt-1 text-sm text-gray-600">
                         Asleep {asleep} · awake {awoke}
+                        {up && <> · up {up}</>}
                         {fromFitbit && <span className="text-gray-400"> · from Fitbit</span>}{' '}
                         <button type="button" onClick={onOpenMetrics} className="text-gray-400 hover:text-jade-600 underline-offset-2 hover:underline">
                           edit

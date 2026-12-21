@@ -7,7 +7,7 @@ export interface Nap {
 
 // Where a Fitbit-fillable value came from: filled from Fitbit, or the user's own.
 export type FieldSource = 'google' | 'manual';
-export type FieldSources = Partial<Record<'asleep_by' | 'awoke_at' | 'naps', FieldSource>>;
+export type FieldSources = Partial<Record<'asleep_by' | 'awoke_at' | 'out_of_bed_at' | 'naps', FieldSource>>;
 
 // Backend metric schema matching
 export interface Metric {

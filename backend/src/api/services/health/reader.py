@@ -33,6 +33,8 @@ class HealthDay:
     date: dt.date
     sleep_onset: dt.datetime | None
     sleep_end: dt.datetime | None
+    # End of the night's last asleep stage; before sleep_end when the night ends awake in bed.
+    sleep_last_asleep_end: dt.datetime | None
     sleep_minutes_asleep: int | None
     sleep_deep_minutes: int | None
     sleep_light_minutes: int | None
@@ -86,7 +88,8 @@ def _get_engine() -> AsyncEngine | None:
 
 _DAILY_SQL = text(
     """
-    select civil_date, coalesce(sleep_onset, sleep_start) as sleep_onset, sleep_end, sleep_minutes_asleep,
+    select civil_date, coalesce(sleep_onset, sleep_start) as sleep_onset, sleep_end, sleep_last_asleep_end,
+           sleep_minutes_asleep,
            sleep_deep_minutes, sleep_light_minutes, sleep_rem_minutes, steps, active_zone_minutes,
            exercise_sessions, exercise_minutes, resting_heart_rate, hrv_avg_ms
     from v_daily_summary
@@ -159,6 +162,7 @@ async def _read_daily(engine: AsyncEngine, start: dt.date, end: dt.date) -> dict
             date=date,
             sleep_onset=row["sleep_onset"],
             sleep_end=row["sleep_end"],
+            sleep_last_asleep_end=row["sleep_last_asleep_end"],
             sleep_minutes_asleep=_int(row["sleep_minutes_asleep"]),
             sleep_deep_minutes=_int(row["sleep_deep_minutes"]),
             sleep_light_minutes=_int(row["sleep_light_minutes"]),
@@ -175,7 +179,7 @@ async def _read_daily(engine: AsyncEngine, start: dt.date, end: dt.date) -> dict
     for date, day_naps in naps.items():
         if date not in days:
             days[date] = HealthDay(
-                date=date, sleep_onset=None, sleep_end=None, sleep_minutes_asleep=None,
+                date=date, sleep_onset=None, sleep_end=None, sleep_last_asleep_end=None, sleep_minutes_asleep=None,
                 sleep_deep_minutes=None, sleep_light_minutes=None, sleep_rem_minutes=None, steps=None,
                 active_zone_minutes=None, exercise_sessions=None, exercise_minutes=None,
                 resting_heart_rate=None, hrv_avg_ms=None, naps=tuple(day_naps),

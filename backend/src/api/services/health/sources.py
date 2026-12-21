@@ -13,7 +13,10 @@ from api.services.health.reader import HealthDay
 GOOGLE: Final = "google"
 MANUAL: Final = "manual"
 
-FILLABLE_FIELDS: Final = ("asleep_by", "awoke_at", "naps")
+FILLABLE_FIELDS: Final = ("asleep_by", "awoke_at", "out_of_bed_at", "naps")
+
+# A shorter awake spell at the end of the night is not counted as lying in bed after waking.
+_MIN_AWAKE_IN_BED: Final = dt.timedelta(minutes=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +64,13 @@ def google_values(day: HealthDay) -> dict[str, Any]:
     if day.sleep_onset is not None:
         values["asleep_by"] = day.sleep_onset
     if day.sleep_end is not None:
-        values["awoke_at"] = day.sleep_end
+        last_asleep = day.sleep_last_asleep_end
+        # A night that ends awake in bed: woke at the last asleep stage's end, got up when the sleep log ends.
+        if last_asleep is not None and day.sleep_end - last_asleep >= _MIN_AWAKE_IN_BED:
+            values["awoke_at"] = last_asleep
+            values["out_of_bed_at"] = day.sleep_end
+        else:
+            values["awoke_at"] = day.sleep_end
     if day.naps:
         values["naps"] = [
             {"asleep_at": nap.asleep_at.isoformat(), "awoke_at": nap.awoke_at.isoformat(), "quality": None}
@@ -74,7 +83,8 @@ def plan_fill(stored: dict[str, Any], sources: dict[str, str] | None, google: di
     """Return what a fill from Fitbit changes on a metrics row, or None if nothing.
 
     Fills a field that is empty and not the user's, and refreshes one still marked as from Fitbit.
-    Never touches a field the user owns, and never clears a value because Fitbit no longer has one.
+    Never touches a field the user owns, and never clears a value because Fitbit no longer has one. Skips an
+    out-of-bed time that would come before the day's wake time (e.g. one the user typed later than Fitbit's).
     """
     current_sources = dict(sources or {})
     values: dict[str, Any] = {}
@@ -88,6 +98,11 @@ def plan_fill(stored: dict[str, Any], sources: dict[str, str] | None, google: di
             continue
         if source == GOOGLE and same_value(field, stored.get(field), google[field]):
             continue
+        if field == "out_of_bed_at":
+            # awoke_at comes earlier in FILLABLE_FIELDS, so its value after this fill is known here.
+            awoke = _parse_dt(values.get("awoke_at", stored.get("awoke_at")))
+            if awoke is not None and _parse_dt(google[field]) < awoke:
+                continue
         values[field] = google[field]
         current_sources[field] = GOOGLE
     if not values:
@@ -100,7 +115,8 @@ def apply_user_save(stored: dict[str, Any] | None, sources: dict[str, str] | Non
 
     `incoming` holds only the fields the save sets. A value resent unchanged keeps its source. A changed value
     becomes the user's. An empty value sent over one from Fitbit keeps Fitbit's value: whole-day saves from a page
-    loaded before a fill would otherwise wipe it (to replace a Fitbit value, type another).
+    loaded before a fill would otherwise wipe it (to replace a Fitbit value, type another). A Fitbit out-of-bed time
+    that comes before a wake time the user types is cleared, even when the save does not send it.
     """
     current_sources = dict(sources or {})
     values: dict[str, Any] = {}
@@ -121,4 +137,11 @@ def apply_user_save(stored: dict[str, Any] | None, sources: dict[str, str] | Non
             current_sources.pop(field, None)
         else:
             current_sources[field] = MANUAL
+    if current_sources.get("awoke_at") == MANUAL and current_sources.get("out_of_bed_at") == GOOGLE:
+        stored_values = stored or {}
+        awoke = _parse_dt(values.get("awoke_at", stored_values.get("awoke_at")))
+        out_of_bed = _parse_dt(values.get("out_of_bed_at", stored_values.get("out_of_bed_at")))
+        if awoke is not None and out_of_bed is not None and out_of_bed < awoke:
+            values["out_of_bed_at"] = None
+            current_sources.pop("out_of_bed_at")
     return FieldUpdate(values=values, field_sources=current_sources)

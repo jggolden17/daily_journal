@@ -167,7 +167,7 @@ const RowView = memo(function RowView({
           : null;
         const fieldKey = column.field?.key;
         const fromFitbit =
-          (fieldKey === 'asleep_by' || fieldKey === 'awoke_at') &&
+          (fieldKey === 'asleep_by' || fieldKey === 'awoke_at' || fieldKey === 'out_of_bed_at') &&
           row.original.metrics?.field_sources?.[fieldKey] === 'google';
         const text = cell.getValue() as string;
         const pos = { r: rowIndex, c };

@@ -1,7 +1,7 @@
 """Fitbit data in the journal (G1, G2, F6): fill empty sleep fields, never overwrite the user's, display-only figures.
 
 The health store is the synthetic seed (tests/test_data/health_data): on 2000-07-03 a main sleep from 22:00Z (15 min to
-fall asleep) to 06:00Z and a nap 13:00-13:40Z; on 2000-07-04 steps but no sleep.
+fall asleep) to 06:00Z, its last asleep stage ending 05:50Z, and a nap 13:00-13:40Z; on 2000-07-04 steps but no sleep.
 """
 
 import psycopg2
@@ -17,7 +17,8 @@ from tests.conftest import (
 
 _DAY = "2000-07-03"
 _ONSET = "2000-07-02T22:15:00Z"
-_WAKE = "2000-07-03T06:00:00Z"
+_WAKE = "2000-07-03T05:50:00Z"
+_UP = "2000-07-03T06:00:00Z"
 _RANGE = {"start_date": "2000-07-01", "end_date": "2000-07-05"}
 
 
@@ -74,14 +75,15 @@ class TestFill:
         result = _fill(health_client)
         assert result["enabled"] and result["available"]
         assert result["filled_dates"] == [_DAY]
-        assert result["fields_filled"] == 3
+        assert result["fields_filled"] == 4
 
         metric = _metric_for(health_client, _DAY)
         assert metric is not None
         assert _same_instant(metric["asleep_by"], _ONSET)
         assert _same_instant(metric["awoke_at"], _WAKE)
+        assert _same_instant(metric["out_of_bed_at"], _UP)
         assert len(metric["naps"]) == 1
-        assert metric["field_sources"] == {"asleep_by": "google", "awoke_at": "google", "naps": "google"}
+        assert metric["field_sources"] == {"asleep_by": "google", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
 
     def test_second_fill_changes_nothing(self, health_client: AuthenticatedClient):
         _fill(health_client)
@@ -101,7 +103,7 @@ class TestFill:
         metric = _metric_for(health_client, _DAY)
         assert _same_instant(metric["asleep_by"], "2000-07-02T23:30:00Z")
         assert _same_instant(metric["awoke_at"], _WAKE)
-        assert metric["field_sources"] == {"asleep_by": "manual", "awoke_at": "google", "naps": "google"}
+        assert metric["field_sources"] == {"asleep_by": "manual", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
 
     def test_never_overwrites_a_value_from_before_tracking(self, health_client: AuthenticatedClient, health_user: dict):
         thread_id = _thread(health_client, health_user, _DAY)
@@ -122,6 +124,20 @@ class TestFill:
         assert _same_instant(metric["awoke_at"], "2000-07-03T07:45:00Z")
         assert "awoke_at" not in metric["field_sources"]
         assert metric["field_sources"]["asleep_by"] == "google"
+        # Fitbit's 06:00 would be out of bed before the 07:45 wake-up, so it is left empty.
+        assert metric["out_of_bed_at"] is None
+        assert "out_of_bed_at" not in metric["field_sources"]
+
+    def test_never_overwrites_an_out_of_bed_time_the_user_typed(self, health_client: AuthenticatedClient, health_user: dict):
+        thread_id = _thread(health_client, health_user, _DAY)
+        _upsert(health_client, thread_id, out_of_bed_at="2000-07-03T06:40:00Z")
+
+        _fill(health_client)
+
+        metric = _metric_for(health_client, _DAY)
+        assert _same_instant(metric["out_of_bed_at"], "2000-07-03T06:40:00Z")
+        assert metric["field_sources"]["out_of_bed_at"] == "manual"
+        assert metric["field_sources"]["awoke_at"] == "google"
 
 
 class TestSavesAfterFill:
@@ -134,12 +150,13 @@ class TestSavesAfterFill:
             metric["thread_id"],
             asleep_by=metric["asleep_by"],
             awoke_at=metric["awoke_at"],
+            out_of_bed_at=metric["out_of_bed_at"],
             naps=metric["naps"],
             sleep_quality=5,
         )
 
         assert saved["sleep_quality"] == 5
-        assert saved["field_sources"] == {"asleep_by": "google", "awoke_at": "google", "naps": "google"}
+        assert saved["field_sources"] == {"asleep_by": "google", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
 
     def test_save_from_a_stale_page_does_not_wipe_fitbit_values(self, health_client: AuthenticatedClient):
         _fill(health_client)
@@ -149,6 +166,7 @@ class TestSavesAfterFill:
 
         assert _same_instant(saved["asleep_by"], _ONSET)
         assert _same_instant(saved["awoke_at"], _WAKE)
+        assert _same_instant(saved["out_of_bed_at"], _UP)
         assert len(saved["naps"]) == 1
         assert saved["field_sources"]["asleep_by"] == "google"
 
@@ -160,13 +178,27 @@ class TestSavesAfterFill:
             health_client,
             metric["thread_id"],
             asleep_by=metric["asleep_by"],
-            awoke_at="2000-07-03T06:30:00Z",
+            awoke_at="2000-07-03T05:40:00Z",
+            out_of_bed_at=metric["out_of_bed_at"],
             naps=metric["naps"],
         )
         assert saved["field_sources"]["awoke_at"] == "manual"
 
         assert _fill(health_client)["filled_dates"] == []
-        assert _same_instant(_metric_for(health_client, _DAY)["awoke_at"], "2000-07-03T06:30:00Z")
+        assert _same_instant(_metric_for(health_client, _DAY)["awoke_at"], "2000-07-03T05:40:00Z")
+
+
+    def test_typing_a_wake_time_after_fitbits_out_of_bed_time_clears_it(self, health_client: AuthenticatedClient):
+        _fill(health_client)
+        metric = _metric_for(health_client, _DAY)
+
+        response = health_client.patch("/api/latest/metrics", json=[{"id": metric["id"], "awoke_at": "2000-07-03T06:20:00Z"}])
+        assert response.status_code == 200, response.text
+
+        metric = _metric_for(health_client, _DAY)
+        assert _same_instant(metric["awoke_at"], "2000-07-03T06:20:00Z")
+        assert metric["out_of_bed_at"] is None
+        assert "out_of_bed_at" not in metric["field_sources"]
 
 
 class TestDailyAndAccess:

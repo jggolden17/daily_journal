@@ -373,6 +373,7 @@ export function MetricsPopup({
 
                   <TimeField
                     label="Out of bed by"
+                    fromFitbit={metrics?.field_sources?.out_of_bed_at === 'google'}
                     date={outOfBedAtDate}
                     time={outOfBedAtTime}
                     onDateChange={setOutOfBedAtDate}

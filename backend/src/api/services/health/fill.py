@@ -1,4 +1,4 @@
-"""Copy Fitbit sleep times and naps into the journal's metrics where the user has none (G1)."""
+"""Copy Fitbit sleep times (asleep, awake, out of bed) and naps into the journal's metrics where the user has none (G1)."""
 
 import datetime as dt
 import uuid
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.db.models.journal.metrics import MetricsModel
 from api.db.models.journal.threads import ThreadsModel
 from api.services.health.reader import HealthReader
-from api.services.health.sources import google_values, plan_fill
+from api.services.health.sources import FILLABLE_FIELDS, google_values, plan_fill
 from api.utils.logger import log
 
 
@@ -61,7 +61,7 @@ class HealthFillService:
         for date in sorted(wanted):
             thread = thread_by_date.get(date)
             metric = metrics_by_thread.get(thread.id) if thread is not None else None
-            stored = {} if metric is None else {"asleep_by": metric.asleep_by, "awoke_at": metric.awoke_at, "naps": metric.naps}
+            stored = {} if metric is None else {name: getattr(metric, name) for name in FILLABLE_FIELDS}
             update = plan_fill(stored=stored, sources=None if metric is None else metric.field_sources, google=wanted[date])
             if update is None:
                 continue
