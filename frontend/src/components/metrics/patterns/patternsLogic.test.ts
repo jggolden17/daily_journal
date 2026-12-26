@@ -26,8 +26,9 @@ const day = (date: string, metrics: MetricDay['metrics'] = null, hoursAsleep: nu
   health: null,
   hoursAsleep,
   window: null,
+  toBed: null,
   outOfBed: null,
-  naps: [],
+  naps: [], awake: [],
 });
 
 describe('quintile bins', () => {

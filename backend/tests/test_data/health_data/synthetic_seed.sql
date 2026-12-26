@@ -1,7 +1,7 @@
 -- Synthetic seed for consumer-app tests. Every value is made up; none comes from a real person.
 -- Load into a fresh database after applying migrations/*.sql in order. Payloads mirror the API shapes the views parse.
 --
--- 2000-07-03: main sleep with stages (wake-up date, BST offset; last asleep 05:50 UTC, awake in bed until 06:00), a nap, an exercise session, vitals, activity rollups.
+-- 2000-07-03: main sleep with stages (wake-up date, BST offset; last asleep 05:50 UTC, awake in bed until 06:00), a nap, an exercise session (with elevation gain), vitals, activity rollups (with zone minutes).
 -- 2000-07-04: steps but no sleep; one exercise session marked deleted upstream (hidden by the views).
 -- recent_intraday: heart rate every 5 s through the 2000-07-03 run (11:00-11:30 UTC), 361 samples, compact format.
 -- sync_runs: an older successful daily run, then a failed one (relative to now(), so the backup is not stale).
@@ -50,7 +50,8 @@ insert into data_points (data_type, point_key, civil_date, start_time, end_time,
                      "endTime": "2000-07-03T11:30:00Z", "endUtcOffset": "3600s"},
         "exerciseType": "RUNNING", "displayName": "Run", "activeDuration": "1800s",
         "metricsSummary": {"caloriesKcal": 250, "distanceMillimeters": 5000000, "steps": "5000",
-                           "averageHeartRateBeatsPerMinute": "140", "activeZoneMinutes": "25"}}}',
+                           "averageHeartRateBeatsPerMinute": "140", "activeZoneMinutes": "25",
+                           "elevationGainMillimeters": 42500}}}',
     'synthetic-3'
 ),
 (
@@ -116,6 +117,13 @@ insert into daily_rollups (data_type, civil_date, payload, payload_sha256) value
       "civilEndTime": {"date": {"year": 2000, "month": 7, "day": 5}, "time": {}},
       "steps": {"countSum": "2000"}}',
     'synthetic-r4'
+),
+(
+    'active-zone-minutes', '2000-07-03',
+    '{"civilStartTime": {"date": {"year": 2000, "month": 7, "day": 3}, "time": {}},
+      "civilEndTime": {"date": {"year": 2000, "month": 7, "day": 4}, "time": {}},
+      "activeZoneMinutes": {"sumInFatBurnHeartZone": "10", "sumInCardioHeartZone": "20", "sumInPeakHeartZone": "6"}}',
+    'synthetic-r5'
 );
 
 -- Compact rows are [start_epoch_s, end_epoch_s | null, source_index, bpm as a string]; 962622000 = 2000-07-03 11:00 UTC.

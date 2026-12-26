@@ -94,3 +94,26 @@ class TestClearMetrics:
         stored = _get_metric(client, metric_id)
         assert stored["sleep_quality"] is None
         assert stored["physical_activity"] == test_metric["physical_activity"]
+
+    def test_awake_periods_and_timezone_are_kept_by_a_save_that_omits_them(
+        self, client: AuthenticatedClient, test_thread: dict
+    ):
+        thread_id = str(test_thread["id"])
+        spell = {"awake_from": "2025-01-02T03:00:00Z", "awake_to": "2025-01-02T04:00:00Z"}
+        url = "/api/latest/metrics/upsert"
+        created = client.post(url, json=[{"thread_id": thread_id, "awake_periods": [spell], "timezone": "Europe/Madrid", "went_to_bed_at": "2000-07-02T21:00:00Z"}])
+        assert created.status_code == 200, created.text
+        metric_id = created.json()["data"][0]["id"]
+        try:
+            assert created.json()["data"][0]["field_sources"] == {"went_to_bed_at": "manual", "awake_periods": "manual"}
+            # An older cached page knows neither field.
+            assert client.post(url, json=[{"thread_id": thread_id, "sleep_quality": 5}]).status_code == 200
+            stored = _get_metric(client, metric_id)
+            assert len(stored["awake_periods"]) == 1 and stored["timezone"] == "Europe/Madrid"
+            assert stored["went_to_bed_at"].startswith("2000-07-02T21:00")
+            assert client.post(url, json=[{"thread_id": thread_id, "timezone": None}]).status_code == 200
+            assert _get_metric(client, metric_id)["timezone"] is None
+            for bad in ({"timezone": "Europe/Nowhere"}, {"awake_periods": [{**spell, "awake_to": spell["awake_from"]}]}):
+                assert client.post(url, json=[{"thread_id": thread_id, **bad}]).status_code == 422
+        finally:
+            client.delete("/api/latest/metrics", params={"ids": [metric_id]})

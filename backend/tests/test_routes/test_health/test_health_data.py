@@ -16,6 +16,7 @@ from tests.conftest import (
 )
 
 _DAY = "2000-07-03"
+_TO_BED = "2000-07-02T22:00:00Z"
 _ONSET = "2000-07-02T22:15:00Z"
 _WAKE = "2000-07-03T05:50:00Z"
 _UP = "2000-07-03T06:00:00Z"
@@ -75,7 +76,7 @@ class TestFill:
         result = _fill(health_client)
         assert result["enabled"] and result["available"]
         assert result["filled_dates"] == [_DAY]
-        assert result["fields_filled"] == 4
+        assert result["fields_filled"] == 5
 
         metric = _metric_for(health_client, _DAY)
         assert metric is not None
@@ -83,7 +84,8 @@ class TestFill:
         assert _same_instant(metric["awoke_at"], _WAKE)
         assert _same_instant(metric["out_of_bed_at"], _UP)
         assert len(metric["naps"]) == 1
-        assert metric["field_sources"] == {"asleep_by": "google", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
+        assert _same_instant(metric["went_to_bed_at"], _TO_BED)
+        assert metric["field_sources"] == {"went_to_bed_at": "google", "asleep_by": "google", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
 
     def test_second_fill_changes_nothing(self, health_client: AuthenticatedClient):
         _fill(health_client)
@@ -103,7 +105,8 @@ class TestFill:
         metric = _metric_for(health_client, _DAY)
         assert _same_instant(metric["asleep_by"], "2000-07-02T23:30:00Z")
         assert _same_instant(metric["awoke_at"], _WAKE)
-        assert metric["field_sources"] == {"asleep_by": "manual", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
+        assert _same_instant(metric["went_to_bed_at"], _TO_BED)
+        assert metric["field_sources"] == {"went_to_bed_at": "google", "asleep_by": "manual", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
 
     def test_never_overwrites_a_value_from_before_tracking(self, health_client: AuthenticatedClient, health_user: dict):
         thread_id = _thread(health_client, health_user, _DAY)
@@ -147,7 +150,7 @@ class TestRefresh:
         assert response.status_code == 200, response.text
         data = response.json()["data"]
         assert data["enabled"] and data["available"]
-        assert data["fields_filled"] == 4
+        assert data["fields_filled"] == 5
         assert data["sync_started"] is False and data["sync_error"] is None
         assert _same_instant(_metric_for(health_client, _DAY)["awoke_at"], _WAKE)
         sync = health_client.get("/api/latest/health-data/daily", params=_RANGE).json()["data"]["sync"]
@@ -174,7 +177,7 @@ class TestSavesAfterFill:
         )
 
         assert saved["sleep_quality"] == 5
-        assert saved["field_sources"] == {"asleep_by": "google", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
+        assert saved["field_sources"] == {"went_to_bed_at": "google", "asleep_by": "google", "awoke_at": "google", "out_of_bed_at": "google", "naps": "google"}
 
     def test_save_from_a_stale_page_does_not_wipe_fitbit_values(self, health_client: AuthenticatedClient):
         _fill(health_client)

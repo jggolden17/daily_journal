@@ -15,6 +15,9 @@ from api.services.health.sources import FILLABLE_FIELDS, MANUAL, apply_user_save
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# A page cached from before these existed saves the whole day without them: keep what is stored.
+_NEWER_FIELDS = frozenset({"went_to_bed_at", "awake_periods", "timezone"})
+
 
 def populate_create_model(
     schema: MetricCreateSchema,
@@ -80,7 +83,7 @@ class MetricsService(
         keys = list(keys)
         if not keys:
             return {}
-        columns = [getattr(MetricsModel, name) for name in (column, *FILLABLE_FIELDS, "field_sources")]
+        columns = [getattr(MetricsModel, name) for name in (column, *FILLABLE_FIELDS, "timezone", "field_sources")]
         rows = (await self.session.execute(select(*columns).where(columns[0].in_(keys)))).mappings().all()
         return {row[column]: dict(row) for row in rows}
 
@@ -91,7 +94,7 @@ class MetricsService(
         unique_constr_cols: Iterable[str],
         blocked_update_fields: Iterable[str] = ("id", "created_at"),
     ) -> list[MetricsModel]:
-        """Upsert by thread, keeping track of which sleep values are the user's and which came from Fitbit."""
+        """Upsert by thread, keeping track of which sleep values are the user's and which were imported."""
         if not schemas:
             return []
         stored_by_thread = await self._stored_fillable(column="thread_id", keys=[s.thread_id for s in schemas])
@@ -102,8 +105,10 @@ class MetricsService(
             update = apply_user_save(
                 stored=stored,
                 sources=None if stored is None else stored["field_sources"],
-                incoming={name: row[name] for name in FILLABLE_FIELDS},
+                incoming={name: row[name] for name in FILLABLE_FIELDS if name not in _NEWER_FIELDS - schema.model_fields_set},
             )
+            for name in _NEWER_FIELDS - schema.model_fields_set:
+                row[name] = None if stored is None else stored[name]
             row.update(update.values)
             row["field_sources"] = update.field_sources or None
             rows.append(row)

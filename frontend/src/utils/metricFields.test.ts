@@ -13,6 +13,7 @@ const paid = METRIC_FIELDS_BY_KEY.paid_productivity;
 describe('metric field definitions', () => {
   it('covers every editable DailyMetrics field once', () => {
     expect(METRIC_FIELDS.map((f) => f.key)).toEqual([
+      'went_to_bed_at',
       'asleep_by',
       'awoke_at',
       'out_of_bed_at',

@@ -84,7 +84,7 @@ describe('planPaste', () => {
 
   it('parses times against each row date', () => {
     const grid = snapshot({}, DATES);
-    const plan = planPaste(grid, { r0: 1, c0: 0, r1: 1, c1: 0 }, [['23:30', '07:00']]);
+    const plan = planPaste(grid, { r0: 1, c0: col('asleep_by'), r1: 1, c1: col('asleep_by') }, [['23:30', '07:00']]);
     expect(plan).toEqual({
       ok: true,
       changedCells: 2,

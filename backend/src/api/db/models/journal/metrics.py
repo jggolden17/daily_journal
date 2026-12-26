@@ -17,6 +17,8 @@ class MetricsModel(Base, TimestampMixin):
         nullable=False,
         unique=True,
     )
+    # When the user started trying to sleep (not reading in bed); null when not known.
+    went_to_bed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     asleep_by: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     awoke_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     out_of_bed_at: Mapped[datetime] = mapped_column(
@@ -30,6 +32,9 @@ class MetricsModel(Base, TimestampMixin):
     personal_productivity: Mapped[float] = mapped_column(Float, nullable=True)
     additional_metrics: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     naps: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
-    # Where each health-fillable field's value came from: {"asleep_by": "google" | "manual", ...}.
-    # No key means the value predates tracking and is treated as the user's own.
+    # Spells awake within the night: [{"awake_from": ..., "awake_to": ...}].
+    awake_periods: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
+    # IANA name of where the user was that day; null means Europe/London.
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Where each health-fillable field's value came from: {"asleep_by": "google" | "oura" | "manual", ...}.
     field_sources: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

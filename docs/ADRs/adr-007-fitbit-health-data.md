@@ -44,8 +44,10 @@ Cons:
 
 ## Conclusion
 
-- `journal.metrics.field_sources` marks `asleep_by`, `awoke_at` and `naps` as `google` or `manual`; no entry means the value predates tracking and is the user's.
-- A fill sets empty, unmarked fields and refreshes `google` ones; it never touches `manual` or untracked values, and never clears a value.
+- `journal.metrics.field_sources` says who wrote each sleep value: `google` (Fitbit), `oura` (an Oura ring that reached Google Health through another app, 2023-24) or `manual`. Values from before tracking were marked `manual` by migration `a4d9c17e52b8`: a fill has always marked what it writes, so an unmarked value is the user's.
+- A fill sets empty, unmarked fields and refreshes imported ones; it never touches `manual` or unmarked values.
+- `went_to_bed_at` is when the user started trying to sleep, kept apart from "asleep by" so that a late night can be told from a long time lying awake. It is optional: typed by the user, else guessed as the start of the sleep record, else empty. Google starts a record when it sees the user lying still, so the guess can miss the start of a restless spell. No guess is made when the record starts asleep, or when it would come after "asleep by".
+- "Asleep by" is the start of the first asleep stage, not of the sleep record, which starts on going to bed.
 - A save keeps the marker of a value resent unchanged (compared to the minute), marks a changed value `manual`, and keeps a Fitbit value when an empty one is sent over it (a page loaded before a fill would otherwise wipe it). Clearing one's own value drops its marker, so Fitbit can fill it again.
 - Fills run on opening a recent day (frontend, background), on a schedule after each health_data sync (`api.jobs.health_fill`, Cloud Run job), and once over all history.
 - A fill clears a Fitbit out-of-bed time that comes before the day's new wake time: it is left from a night first synced half-finished.
@@ -53,3 +55,10 @@ Cons:
 - Display-only figures (`/health-data/daily`) are read live with a short timeout; the store being down hides them and shows a warning.
 - Only the user named by `HEALTH_DATA_USER_EMAIL` gets any health data.
 - Long timelines read Neon's daily views; the archive and BigQuery are never a default read path.
+
+## One sleep, awake periods and naps (2026-12-26)
+
+- A day has one sleep, with `awake_periods` layered on it, and naps. Being awake in bed does not end the night; a nap is sleep after getting up.
+- Fitbit cannot say whether the user got up, so a fill infers it (`services/health/nights.py`): sleep that restarts within 4 hours of the latest stretch ending, and before noon, is the same sleep. Anything else is a nap. Awake spells of 30 minutes or less are not recorded, and under 15 minutes of sleep is ignored.
+- The user can always say otherwise ("Stayed in bed" / "Got up" in the metrics pop-up). That makes the values `manual`, so no fill undoes it. An empty list means "there were none" and is kept; null means not known.
+- `journal.metrics.timezone` is where the user was on the day they woke up; null is London. Times are stored as instants, so it only sets the clock they are shown and typed on, and when noon is. The app offers the device's zone when it differs from London; `api.jobs.set_timezone` sets past trips.

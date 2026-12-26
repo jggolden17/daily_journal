@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { asleepByDateFor, buildMetricsPayload, type MetricsFormState } from './metricsPopupPayload';
+import { asleepByDateFor, nightProblem, buildMetricsPayload, rezone, spellEntry, type MetricsFormState } from './metricsPopupPayload';
 
 const emptyForm: MetricsFormState = {
+  toBedDate: '',
+  toBedTime: '',
   asleepByDate: '2026-12-19',
   asleepByTime: '',
   awokeAtDate: '2026-12-20',
@@ -15,6 +17,8 @@ const emptyForm: MetricsFormState = {
   overallMood: null,
   moodVolatility: null,
   naps: [],
+  awake: [],
+  timezone: null,
 };
 
 const build = (form: Partial<MetricsFormState>) =>
@@ -34,6 +38,9 @@ describe('buildMetricsPayload', () => {
       'overall_mood',
       'mood_volatility',
       'naps',
+      'awake_periods',
+      'went_to_bed_at',
+      'timezone',
     ] as const) {
       expect(payload).toHaveProperty(key, null);
     }
@@ -42,7 +49,7 @@ describe('buildMetricsPayload', () => {
   it('keeps only what has been filled', () => {
     const payload = build({ sleepQuality: 5, awokeAtTime: '07:30' });
     expect(payload.sleep_quality).toBe(5);
-    expect(payload.awoke_at).toBe(new Date('2026-12-20T07:30').toISOString());
+    expect(payload.awoke_at).toBe('2026-12-20T07:30:00.000Z');
     expect(payload.asleep_by).toBeNull();
     expect(payload.overall_mood).toBeNull();
   });
@@ -54,17 +61,49 @@ describe('buildMetricsPayload', () => {
   it('drops incomplete naps and keeps a missing nap quality as null', () => {
     const payload = build({
       naps: [
-        { id: 'a', asleepAtTime: '14:00', awokeAtTime: '14:30', quality: null },
-        { id: 'b', asleepAtTime: '', awokeAtTime: '15:00', quality: 6 },
+        { id: 'a', fromDate: '2026-12-20', fromTime: '14:00', toDate: '2026-12-20', toTime: '14:30', quality: null },
+        { id: 'b', fromDate: '2026-12-20', fromTime: '', toDate: '2026-12-20', toTime: '15:00', quality: 6 },
       ],
     });
     expect(payload.naps).toEqual([
       {
-        asleep_at: new Date('2026-12-20T14:00').toISOString(),
-        awoke_at: new Date('2026-12-20T14:30').toISOString(),
+        asleep_at: '2026-12-20T14:00:00.000Z',
+        awoke_at: '2026-12-20T14:30:00.000Z',
         quality: null,
       },
     ]);
+  });
+});
+
+describe('awake periods and time zone', () => {
+  const spell = spellEntry('s', '2026-12-20T03:00:00Z', '2026-12-20T04:00:00Z', 'Europe/London');
+
+  it('reads the form on the clock where the user was', () => {
+    const payload = build({ awokeAtTime: '07:30', awake: [spell], timezone: 'Europe/Madrid' });
+    expect(payload.awoke_at).toBe('2026-12-20T06:30:00.000Z');
+    expect(payload.awake_periods).toEqual([{ awake_from: '2026-12-20T02:00:00.000Z', awake_to: '2026-12-20T03:00:00.000Z' }]);
+    expect(payload.timezone).toBe('Europe/Madrid');
+  });
+
+  it('says there were none when the stored ones are taken away', () => {
+    const stored = { date: '2026-12-20', awake_periods: [{ awake_from: 'a', awake_to: 'b' }], naps: [{ asleep_at: 'a', awoke_at: 'b', quality: null }] };
+    const payload = buildMetricsPayload({ date: '2026-12-20', threadId: 't1', form: emptyForm, stored });
+    expect(payload.awake_periods).toEqual([]);
+    expect(payload.naps).toEqual([]);
+  });
+
+  it('shows the same moment on another clock', () => {
+    expect(rezone({ date: '2026-12-20', time: '23:30' }, 'Europe/London', 'Europe/Madrid')).toEqual({ date: '2026-12-21', time: '00:30' });
+    expect(rezone({ date: '2026-12-20', time: '' }, 'Europe/London', 'Europe/Madrid')).toEqual({ date: '2026-12-20', time: '' });
+  });
+
+  it('rejects awake periods that are backwards or outside the night', () => {
+    const times = { toBedDate: '', toBedTime: '', asleepByDate: '2026-12-19', asleepByTime: '23:00', awokeAtDate: '2026-12-20', awokeAtTime: '07:00' };
+    expect(nightProblem({ ...times, awake: [spell] }, 'Europe/London')).toBeNull();
+    expect(nightProblem({ ...times, awake: [{ ...spell, toTime: '02:00' }] }, 'Europe/London')).toMatch(/ends before/);
+    expect(nightProblem({ ...times, awake: [{ ...spell, toTime: '08:00' }] }, 'Europe/London')).toMatch(/between/);
+    expect(nightProblem({ ...times, awake: [], toBedDate: '2026-12-19', toBedTime: '22:00' }, 'Europe/London')).toBeNull();
+    expect(nightProblem({ ...times, awake: [], toBedDate: '2026-12-19', toBedTime: '23:30' }, 'Europe/London')).toMatch(/after falling asleep/);
   });
 });
 

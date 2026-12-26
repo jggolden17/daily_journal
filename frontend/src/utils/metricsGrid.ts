@@ -1,5 +1,7 @@
 // Pure logic for the metrics grid: columns, TSV clipboard text, and validating a paste
 // (all-or-nothing) and a clear against the shared field definitions.
+import { awakeHours } from './awakePeriods';
+import { zoneOf } from './dayZone';
 import type { DailyMetrics } from '../types/metrics';
 import {
   METRIC_FIELDS,
@@ -40,11 +42,12 @@ export function formatNapsSummary(metrics: DailyMetrics | null): string {
   return `${naps.length} · ${formatDuration(total)}`;
 }
 
-/** Format time asleep (asleep by → awoke at), e.g. "7h30". */
+/** Format time asleep (asleep by → awoke at, less awake periods), e.g. "7h30". */
 export function formatSleepDuration(metrics: DailyMetrics | null): string {
   if (!metrics?.asleep_by || !metrics.awoke_at) return '';
   const minutes = minutesBetween(metrics.asleep_by, metrics.awoke_at);
-  return minutes === null ? '' : formatDuration(minutes);
+  if (minutes === null) return '';
+  return formatDuration(Math.round(minutes - awakeHours(metrics.awake_periods, metrics.asleep_by, metrics.awoke_at) * 60));
 }
 
 export const GRID_COLUMNS: readonly GridColumn[] = [
@@ -54,7 +57,7 @@ export const GRID_COLUMNS: readonly GridColumn[] = [
       label: field.label,
       shortLabel: field.shortLabel,
       field,
-      format: (metrics, date) => field.format(getMetricValue(metrics, field.key), date),
+      format: (metrics, date) => field.format(getMetricValue(metrics, field.key), date, zoneOf(metrics)),
     }),
   ),
   // Read-only, kept last so pastes across the editable columns stay contiguous.
@@ -248,7 +251,7 @@ export function planPaste(grid: GridSnapshot, selection: CellRange, matrix: stri
         errors.push({ row: rowIndex, col: colIndex, message: `${column.shortLabel} is read-only` });
         continue;
       }
-      const parsed = column.field.parse(text, date);
+      const parsed = column.field.parse(text, date, zoneOf(metrics));
       if (!parsed.ok) {
         errors.push({ row: rowIndex, col: colIndex, message: parsed.error });
         continue;

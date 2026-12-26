@@ -34,8 +34,9 @@ const night = (date: string, opts: { hours?: number | null; window?: [number, nu
   health: opts.health ?? null,
   hoursAsleep: opts.hours ?? null,
   window: opts.window ? { start: opts.window[0], end: opts.window[1] } : null,
+  toBed: null,
   outOfBed: null,
-  naps: [],
+  naps: [], awake: [],
 });
 
 const dates = (n: number, start = '2026-11-01') => {

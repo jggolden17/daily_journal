@@ -19,6 +19,7 @@ export function LastNightCard({ last, healthEnabled }: { last: LastNight; health
           <span className="text-sm text-gray-500">asleep</span>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-gray-600">
+          {day.toBed && <span className="tabular-nums">To bed {formatClock(day.toBed.start)} ·</span>}
           {day.window ? (
             <span className="tabular-nums">
               {formatClock(day.window.start)} → {formatClock(day.window.end)}
@@ -26,7 +27,12 @@ export function LastNightCard({ last, healthEnabled }: { last: LastNight; health
           ) : (
             <span>Sleep times not logged</span>
           )}
-          {stages?.awake != null && <span>· {formatAwake(stages.awake)} awake</span>}
+          {day.awake.map((p) => (
+            <span key={p.start} className="tabular-nums">
+              · awake {formatClock(p.start)}–{formatClock(p.end)}
+            </span>
+          ))}
+          {stages?.awake != null && <span>· {formatAwake(stages.awake)} awake in all</span>}
           <span>·</span>
           {quality != null ? (
             <span className="inline-flex items-center gap-1.5">

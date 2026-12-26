@@ -2,9 +2,11 @@
 // back to text. Shared by the metrics grid (typing and paste). Rules mirror the backend
 // (backend/src/api/api_schemas/journal/metrics.py, MetricUpsertSchema).
 import { getPreviousDay } from './dateFormatting';
+import { clockIn, HOME_ZONE, instantAt } from './dayZone';
 import type { DailyMetrics } from '../types/metrics';
 
 export type MetricFieldKey =
+  | 'went_to_bed_at'
   | 'asleep_by'
   | 'awoke_at'
   | 'out_of_bed_at'
@@ -30,10 +32,10 @@ export interface MetricField {
   /** Narrow header label for the grid. */
   shortLabel: string;
   kind: MetricFieldKind;
-  /** Parse cell text for the day `date` (YYYY-MM-DD). Empty text clears the value. */
-  parse: (text: string, date: string) => ParseResult;
-  /** Format a stored value for the day `date`. Null formats as an empty string. */
-  format: (value: MetricValue | undefined, date: string) => string;
+  /** Parse cell text for the day `date` (YYYY-MM-DD) lived in `zone` (London if left out). Empty text clears the value. */
+  parse: (text: string, date: string, zone?: string) => ParseResult;
+  /** Format a stored value for the day `date`, lived in `zone`. Null formats as an empty string. */
+  format: (value: MetricValue | undefined, date: string, zone?: string) => string;
   /** Hint shown to explain accepted input. */
   hint: string;
   /** Why a stored value breaks the current rules (e.g. old out-of-range data), or null if it is fine. */
@@ -47,10 +49,6 @@ const ASLEEP_SAME_DAY_BEFORE_HOUR = 15;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
-}
-
-function localDateString(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
 function isValidDateParts(year: number, month: number, day: number): boolean {
@@ -103,11 +101,6 @@ function parseTimeText(text: string): ParsedTime | null {
   return time ? { ...time, date: null } : null;
 }
 
-function toIso(date: string, hours: number, minutes: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d, hours, minutes).toISOString();
-}
-
 function makeTimeField(
   key: MetricFieldKey,
   label: string,
@@ -121,7 +114,7 @@ function makeTimeField(
     kind: 'time',
     hint: 'A time such as 23:15 or 7:30am, or a full date and time (2026-01-31 23:15).',
     storedProblem: () => null,
-    parse(text, date) {
+    parse(text, date, zone = HOME_ZONE) {
       const trimmed = text.trim();
       if (trimmed === '') return { ok: true, value: null };
       const parsed = parseTimeText(trimmed);
@@ -129,16 +122,14 @@ function makeTimeField(
         return { ok: false, error: `"${trimmed}" is not a time (use e.g. 23:15 or 7:30am)` };
       }
       const day = parsed.date ?? inferDate(date, parsed.hours);
-      return { ok: true, value: toIso(day, parsed.hours, parsed.minutes) };
+      return { ok: true, value: instantAt(day, `${pad2(parsed.hours)}:${pad2(parsed.minutes)}`, zone) };
     },
-    format(value, date) {
+    format(value, date, zone = HOME_ZONE) {
       if (value === null || value === undefined || value === '') return '';
-      const d = new Date(String(value));
-      if (Number.isNaN(d.getTime())) return String(value);
-      const hhmm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      const clock = clockIn(String(value), zone);
+      if (!clock) return String(value);
       // Show the date only when it differs from the one a bare time would imply, so text round-trips.
-      const actualDate = localDateString(d);
-      return actualDate === inferDate(date, d.getHours()) ? hhmm : `${actualDate} ${hhmm}`;
+      return clock.date === inferDate(date, Number(clock.time.slice(0, 2))) ? clock.time : `${clock.date} ${clock.time}`;
     },
   };
 }
@@ -201,10 +192,11 @@ function makeNumberField(key: MetricFieldKey, label: string, shortLabel: string)
   };
 }
 
+const bedtimeDate = (rowDate: string, hours: number) => (hours < ASLEEP_SAME_DAY_BEFORE_HOUR ? rowDate : getPreviousDay(rowDate));
+
 export const METRIC_FIELDS: readonly MetricField[] = [
-  makeTimeField('asleep_by', 'Asleep by', 'Asleep', (rowDate, hours) =>
-    hours < ASLEEP_SAME_DAY_BEFORE_HOUR ? rowDate : getPreviousDay(rowDate),
-  ),
+  makeTimeField('went_to_bed_at', 'Went to bed at', 'To bed', bedtimeDate),
+  makeTimeField('asleep_by', 'Asleep by', 'Asleep', bedtimeDate),
   makeTimeField('awoke_at', 'Awoke at', 'Awoke', (rowDate) => rowDate),
   makeTimeField('out_of_bed_at', 'Out of bed at', 'Up', (rowDate) => rowDate),
   makeScaleField('sleep_quality', 'Sleep quality', 'Sleep q.'),

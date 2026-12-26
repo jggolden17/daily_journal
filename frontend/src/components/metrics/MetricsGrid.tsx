@@ -5,6 +5,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import type { Row } from '@tanstack/react-table';
 import type { DailyMetrics } from '../../types/metrics';
+import { importedFrom } from '../../types/metrics';
+import { zoneOf } from '../../utils/dayZone';
 import { getMetricValue, metricValuesEqual } from '../../utils/metricFields';
 import type { RowSaveStatus } from '../../utils/metricsSaveQueue';
 import {
@@ -166,13 +168,13 @@ const RowView = memo(function RowView({
           ? column.field.storedProblem(getMetricValue(row.original.metrics, column.field.key))
           : null;
         const fieldKey = column.field?.key;
-        const fromFitbit =
-          (fieldKey === 'asleep_by' || fieldKey === 'awoke_at' || fieldKey === 'out_of_bed_at') &&
-          row.original.metrics?.field_sources?.[fieldKey] === 'google';
+        const fromDevice =
+          (fieldKey === 'went_to_bed_at' || fieldKey === 'asleep_by' || fieldKey === 'awoke_at' || fieldKey === 'out_of_bed_at') &&
+          importedFrom(row.original.metrics?.field_sources?.[fieldKey]);
         const text = cell.getValue() as string;
         const pos = { r: rowIndex, c };
         let cls = 'relative border-b border-r border-gray-200 px-2 py-1 text-sm whitespace-nowrap select-none';
-        cls += readOnly ? ' text-gray-500 bg-gray-50' : fromFitbit ? ' text-jade-700 bg-white' : ' text-gray-900 bg-white';
+        cls += readOnly ? ' text-gray-500 bg-gray-50' : fromDevice ? ' text-jade-700 bg-white' : ' text-gray-900 bg-white';
         if (selected) cls += ' !bg-jade-50';
         if (storedProblem) cls += ' !bg-amber-100';
         if (error) cls += ' !bg-red-100';
@@ -196,13 +198,13 @@ const RowView = memo(function RowView({
               scrollMarginTop: '2.5rem',
             }}
             data-stored-problem={storedProblem ? 'true' : undefined}
-            data-from-fitbit={fromFitbit ? 'true' : undefined}
+            data-from-fitbit={fromDevice ? 'true' : undefined}
             title={
               error ??
               (storedProblem
                 ? `${storedProblem}. Edit or clear it to save this day.`
-                : fromFitbit
-                  ? 'From Fitbit. Type a different time to replace it.'
+                : fromDevice
+                  ? `From ${fromDevice}. Type a different time to replace it.`
                   : readOnly
                     ? column.label
                     : undefined)
@@ -358,7 +360,7 @@ export function MetricsGrid({ rows, rowStatus, onChange, onRetry }: MetricsGridP
       endEdit();
       return true;
     }
-    const parsed = field.parse(edit.text, row.date);
+    const parsed = field.parse(edit.text, row.date, zoneOf(row.metrics));
     if (!parsed.ok) {
       setEditing({ ...edit, error: parsed.error });
       setBanner({ kind: 'error', text: `${field.label} on ${row.date}: ${parsed.error}. Fix it or press Esc to cancel.` });
@@ -368,7 +370,7 @@ export function MetricsGrid({ rows, rowStatus, onChange, onRetry }: MetricsGridP
     setBanner(null);
     // Unchanged text is not a change, even if re-parsing would normalise the stored value.
     const current = getMetricValue(row.metrics, field.key);
-    if (edit.text !== field.format(current, row.date) && !metricValuesEqual(field, current, parsed.value)) {
+    if (edit.text !== field.format(current, row.date, zoneOf(row.metrics)) && !metricValuesEqual(field, current, parsed.value)) {
       // Unlike a paste, an emptied editor clears the value.
       applyChanges({ [row.date]: { [field.key]: parsed.value } });
     }
@@ -410,7 +412,7 @@ export function MetricsGrid({ rows, rowStatus, onChange, onRetry }: MetricsGridP
     const row = latest.current.rows[edit.r];
     const field = GRID_COLUMNS[edit.c].field;
     if (!row || !field) return;
-    const parsed = field.parse(edit.text, row.date);
+    const parsed = field.parse(edit.text, row.date, zoneOf(row.metrics));
     if (parsed.ok) {
       commitEdit();
       return;

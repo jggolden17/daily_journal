@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from api import HEALTH_DATA_USER_EMAIL, HEALTH_DATABASE_URL
+from api.services.health.nights import SleepStage
 from api.utils.logger import log
 
 # Neon scales to zero; waking it takes about a second, so leave room before giving up.
@@ -26,11 +27,14 @@ _CALL_TIMEOUT_SECONDS = 8
 class HealthNap:
     asleep_at: dt.datetime
     awoke_at: dt.datetime
+    minutes_asleep: int | None
 
 
 @dataclass(frozen=True, slots=True)
 class HealthDay:
     date: dt.date
+    # Start of the main record: lying still and trying to sleep, as far as the device can tell.
+    sleep_start: dt.datetime | None
     sleep_onset: dt.datetime | None
     sleep_end: dt.datetime | None
     # End of the night's last asleep stage; before sleep_end when the night ends awake in bed.
@@ -45,7 +49,12 @@ class HealthDay:
     exercise_minutes: float | None
     resting_heart_rate: int | None
     hrv_avg_ms: float | None
+    # Sleep logged apart from the main record.
     naps: tuple[HealthNap, ...]
+    # Every stage of the day's sleep, naps included; empty when there are none.
+    stages: tuple[SleepStage, ...]
+    # Recorded by the Oura ring and passed on by Google, not by Fitbit.
+    from_oura: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,10 +97,11 @@ def _get_engine() -> AsyncEngine | None:
 
 _DAILY_SQL = text(
     """
-    select civil_date, coalesce(sleep_onset, sleep_start) as sleep_onset, sleep_end, sleep_last_asleep_end,
+    select civil_date, sleep_start, coalesce(sleep_onset, sleep_start) as sleep_onset, sleep_end, sleep_last_asleep_end,
            sleep_minutes_asleep,
            sleep_deep_minutes, sleep_light_minutes, sleep_rem_minutes, steps, active_zone_minutes,
-           exercise_sessions, exercise_minutes, resting_heart_rate, hrv_avg_ms
+           exercise_sessions, exercise_minutes, resting_heart_rate, hrv_avg_ms,
+           coalesce(sleep_from_other_app, false) as from_oura
     from v_daily_summary
     where civil_date between :start and :end
     order by civil_date
@@ -100,9 +110,18 @@ _DAILY_SQL = text(
 
 _NAPS_SQL = text(
     """
-    select wake_date, start_time, end_time
+    select wake_date, start_time, end_time, minutes_asleep
     from v_sleep_nights
     where not main_sleep and wake_date between :start and :end
+    order by start_time
+    """
+)
+
+_STAGES_SQL = text(
+    """
+    select wake_date, segment_type, start_time, end_time
+    from v_sleep_segments
+    where wake_date between :start and :end
     order by start_time
     """
 )
@@ -150,16 +169,25 @@ async def _read_daily(engine: AsyncEngine, start: dt.date, end: dt.date) -> dict
     async with engine.connect() as conn:
         day_rows = (await conn.execute(_DAILY_SQL, {"start": start, "end": end})).mappings().all()
         nap_rows = (await conn.execute(_NAPS_SQL, {"start": start, "end": end})).mappings().all()
+        stage_rows = (await conn.execute(_STAGES_SQL, {"start": start, "end": end})).mappings().all()
 
     naps: dict[dt.date, list[HealthNap]] = {}
     for row in nap_rows:
-        naps.setdefault(row["wake_date"], []).append(HealthNap(asleep_at=row["start_time"], awoke_at=row["end_time"]))
+        naps.setdefault(row["wake_date"], []).append(
+            HealthNap(asleep_at=row["start_time"], awoke_at=row["end_time"], minutes_asleep=_int(row["minutes_asleep"]))
+        )
+    stages: dict[dt.date, list[SleepStage]] = {}
+    for row in stage_rows:
+        stages.setdefault(row["wake_date"], []).append(
+            SleepStage(kind=row["segment_type"], start=row["start_time"], end=row["end_time"])
+        )
 
     days: dict[dt.date, HealthDay] = {}
     for row in day_rows:
         date = row["civil_date"]
         days[date] = HealthDay(
             date=date,
+            sleep_start=row["sleep_start"],
             sleep_onset=row["sleep_onset"],
             sleep_end=row["sleep_end"],
             sleep_last_asleep_end=row["sleep_last_asleep_end"],
@@ -174,15 +202,18 @@ async def _read_daily(engine: AsyncEngine, start: dt.date, end: dt.date) -> dict
             resting_heart_rate=_int(row["resting_heart_rate"]),
             hrv_avg_ms=_float(row["hrv_avg_ms"]),
             naps=tuple(naps.get(date, [])),
+            stages=tuple(stages.get(date, [])),
+            from_oura=row["from_oura"],
         )
     # A nap on a day with no other data still belongs to that day.
     for date, day_naps in naps.items():
         if date not in days:
             days[date] = HealthDay(
-                date=date, sleep_onset=None, sleep_end=None, sleep_last_asleep_end=None, sleep_minutes_asleep=None,
+                date=date, sleep_start=None, sleep_onset=None, sleep_end=None, sleep_last_asleep_end=None, sleep_minutes_asleep=None,
                 sleep_deep_minutes=None, sleep_light_minutes=None, sleep_rem_minutes=None, steps=None,
                 active_zone_minutes=None, exercise_sessions=None, exercise_minutes=None,
                 resting_heart_rate=None, hrv_avg_ms=None, naps=tuple(day_naps),
+                stages=tuple(stages.get(date, [])), from_oura=False,
             )
     return days
 

@@ -1,5 +1,5 @@
-// The two sleep charts. Sleep windows: a floating bar per night from asleep to awake, with getting up (an outline
-// from waking to out of bed) and naps on the same clock axis. Hours of sleep: a bar per night of hours asleep.
+// The two sleep charts. Sleep windows: a floating bar per night from asleep to awake, with lying awake (outlines
+// from going to bed to asleep, and from waking to out of bed) and naps on the same clock axis. Hours of sleep: a bar per night of hours asleep.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SleepOptions } from './sleepOptions';
 import { AWAKE_OUTLINE, JADE, NOT_RATED, QUALITY_BINS, QUALITY_BIN_LABELS, QUALITY_EDGE, qualityBin } from '../../theme';
@@ -32,7 +32,7 @@ const hm = (w: { start: number; end: number }) => `${clockFromEvening(w.start)} 
 export function SleepWindowsChart({ days, options, height = 240 }: { days: MetricDay[]; options: SleepOptions; height?: number }): JSX.Element {
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const windows = days.map((d) => d.window);
-  const extents = [...windows, ...(options.outOfBed ? days.map((d) => d.outOfBed) : []), ...(options.naps ? days.flatMap((d) => d.naps) : [])];
+  const extents = [...windows, ...(options.outOfBed ? days.flatMap((d) => [d.toBed, d.outOfBed]) : []), ...(options.naps ? days.flatMap((d) => d.naps) : [])];
   const [lo, hi] = sleepDomain(extents);
   const plotH = (height - 20 - M.t) * Math.min(MAX_GROWTH, Math.max(1, (hi - lo) / BASE_SPAN));
   const axisY = M.t + plotH;
@@ -59,8 +59,10 @@ export function SleepWindowsChart({ days, options, height = 240 }: { days: Metri
   const a = active != null ? days[active] : null;
   const rows: Array<[string, string | number]> = a
     ? [
+        ...(options.outOfBed && a.toBed ? [['To bed', `${clockFromEvening(a.toBed.start)} (${formatHours(a.toBed.end - a.toBed.start)} to sleep)`] as [string, string]] : []),
         ['Asleep', a.window ? hm(a.window) : 'not logged'],
         ['Hours asleep', a.hoursAsleep != null ? formatHours(a.hoursAsleep) : '–'],
+        ...a.awake.map((p) => ['Awake', hm(p)] as [string, string]),
         ['Quality', a.metrics?.sleep_quality ?? 'not rated'],
         ...(options.outOfBed && a.outOfBed ? [['Out of bed', clockFromEvening(a.outOfBed.end)] as [string, string]] : []),
         ...(options.naps ? a.naps.map((n, k) => [a.naps.length > 1 ? `Nap ${k + 1}` : 'Nap', hm(n)] as [string, string]) : []),
@@ -82,6 +84,18 @@ export function SleepWindowsChart({ days, options, height = 240 }: { days: Metri
           const fill = qualityFill(d.metrics?.sleep_quality, options.byQuality);
           return (
             <g key={d.date}>
+              {options.outOfBed && d.toBed && (
+                <rect
+                  x={x - bw / 2 + 0.5}
+                  y={y(d.toBed.start)}
+                  width={bw - 1}
+                  height={Math.max(1, y(d.toBed.end) - y(d.toBed.start) + 2)}
+                  rx={Math.min(3, bw / 2)}
+                  fill="#fff"
+                  stroke={AWAKE_OUTLINE}
+                  strokeWidth={1}
+                />
+              )}
               {options.outOfBed && d.outOfBed && (
                 <rect
                   x={x - bw / 2 + 0.5}
@@ -106,6 +120,18 @@ export function SleepWindowsChart({ days, options, height = 240 }: { days: Metri
                   strokeWidth={edgeFor(fill) ? 1 : undefined}
                 />
               )}
+              {d.awake.map((p) => (
+                <rect
+                  key={`awake-${p.start}`}
+                  x={x - bw / 2 + 0.5}
+                  y={y(p.start)}
+                  width={Math.max(0.5, bw - 1)}
+                  height={Math.max(1, y(p.end) - y(p.start))}
+                  fill="#fff"
+                  stroke={AWAKE_OUTLINE}
+                  strokeWidth={bw >= 4 ? 1 : 0}
+                />
+              ))}
               {options.naps &&
                 d.naps.map((n) => {
                   const nf = qualityFill(n.quality, options.byQuality);
@@ -255,7 +281,7 @@ function Swatch({ fill, edge, narrow = false }: { fill: string; edge?: string; n
 export function SleepLegend({ days, options, info }: { days: MetricDay[]; options: SleepOptions; info?: ReactNode }): JSX.Element {
   const items: Array<[string, string]> = options.byQuality ? [...QUALITY_BINS.map((c, i) => [c, QUALITY_BIN_LABELS[i]] as [string, string]), [NOT_RATED, 'not rated']] : [];
   const anyNaps = options.naps && days.some((d) => d.naps.length > 0);
-  const anyUp = options.outOfBed && days.some((d) => d.outOfBed != null);
+  const anyUp = options.outOfBed && days.some((d) => d.toBed != null || d.outOfBed != null);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
       {items.map(([c, label]) => (
@@ -274,7 +300,7 @@ export function SleepLegend({ days, options, info }: { days: MetricDay[]; option
       {anyUp && (
         <span className="inline-flex items-center gap-1.5">
           <Swatch fill="#fff" edge={AWAKE_OUTLINE} />
-          awake, not yet up
+          awake in bed
         </span>
       )}
     </div>
@@ -311,7 +337,7 @@ export function SleepOptionsMenu({ value, onChange }: { value: SleepOptions; onC
         <div className="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-gray-200 bg-white shadow-lg p-2 flex flex-col gap-1">
           <Toggle label="Colour by quality" on={value.byQuality} onChange={set('byQuality')} />
           <Toggle label="Naps" on={value.naps} onChange={set('naps')} />
-          <Toggle label="Awake, not yet up" on={value.outOfBed} onChange={set('outOfBed')} />
+          <Toggle label="Awake in bed" on={value.outOfBed} onChange={set('outOfBed')} />
         </div>
       )}
     </div>

@@ -1,7 +1,9 @@
 import datetime as dt
 import uuid
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from zoneinfo import available_timezones
+
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 
 # Write schemas reject unknown fields: a frontend sending a field this backend doesn't know (e.g. a newer field
@@ -43,6 +45,48 @@ class NapInputSchema(NapSchema):
     model_config = _FORBID_EXTRA
 
 
+class AwakePeriodSchema(BaseModel):
+    """A spell awake within the night's sleep."""
+
+    awake_from: dt.datetime
+    awake_to: dt.datetime
+
+
+class AwakePeriodInputSchema(AwakePeriodSchema):
+    """An awake period as sent by a client: unknown fields and an end before its start are rejected."""
+
+    model_config = _FORBID_EXTRA
+
+    @model_validator(mode="after")
+    def _check_order(self) -> "AwakePeriodInputSchema":
+        if self.awake_to <= self.awake_from:
+            raise ValueError("awake_to must be after awake_from")
+        return self
+
+
+class _SleepInput(BaseModel):
+    """Sleep fields every write schema takes."""
+
+    went_to_bed_at: Optional[dt.datetime] = Field(None, description="When the user started trying to sleep")
+    awake_periods: Optional[list[AwakePeriodInputSchema]] = None
+    timezone: Optional[str] = Field(None, description="IANA name, e.g. Europe/Madrid; null for Europe/London")
+
+    @field_serializer("awake_periods")
+    def _serialize_awake_periods(self, awake_periods: Optional[list[AwakePeriodInputSchema]]) -> list[dict] | None:
+        if awake_periods is None:
+            return None
+        return [
+            {"awake_from": spell.awake_from.isoformat(), "awake_to": spell.awake_to.isoformat()} for spell in awake_periods
+        ]
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, value: str | None) -> str | None:
+        if value is not None and value not in available_timezones():
+            raise ValueError(f"unknown time zone {value!r}")
+        return value
+
+
 class MetricSchema(BaseModel):
     """Response schema for metric data"""
 
@@ -60,6 +104,9 @@ class MetricSchema(BaseModel):
     personal_productivity: float | None
     additional_metrics: dict | None
     naps: list[NapSchema] | None = None
+    went_to_bed_at: dt.datetime | None = None
+    awake_periods: list[AwakePeriodSchema] | None = None
+    timezone: str | None = None
     field_sources: dict[str, str] | None = None
     created_at: dt.datetime
     updated_at: dt.datetime
@@ -69,7 +116,7 @@ class MetricSchema(BaseModel):
         from_attributes = True
 
 
-class MetricCreateSchema(BaseModel):
+class MetricCreateSchema(_SleepInput):
     """Schema for creating a new metric"""
 
     model_config = _FORBID_EXTRA
@@ -92,7 +139,7 @@ class MetricCreateSchema(BaseModel):
         return _serialize_naps_for_db(naps)
 
 
-class MetricUpdateSchema(BaseModel):
+class MetricUpdateSchema(_SleepInput):
     """Schema for full metric update"""
 
     model_config = _FORBID_EXTRA
@@ -115,7 +162,7 @@ class MetricUpdateSchema(BaseModel):
         return _serialize_naps_for_db(naps)
 
 
-class MetricPatchSchema(BaseModel):
+class MetricPatchSchema(_SleepInput):
     """Schema for partial metric update"""
 
     model_config = _FORBID_EXTRA
@@ -139,7 +186,7 @@ class MetricPatchSchema(BaseModel):
         return _serialize_naps_for_db(naps)
 
 
-class MetricUpsertSchema(BaseModel):
+class MetricUpsertSchema(_SleepInput):
     """Schema for upsert operations - checks for existing record by thread_id"""
 
     model_config = _FORBID_EXTRA

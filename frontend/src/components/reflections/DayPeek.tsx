@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { journalApi } from '../../api/journal';
 import type { JournalEntry } from '../../types/journal';
 import type { DailyMetrics } from '../../types/metrics';
+import { awakeHours } from '../../utils/awakePeriods';
+import { clockIn, zoneOf } from '../../utils/dayZone';
 import { InlineLoading } from '../loading/TreeLoader';
 import { ReadOnlyMarkdown } from './ReviewParts';
 
@@ -9,9 +11,11 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour:
 
 function sleepLabel(m: DailyMetrics): string | null {
   if (!m.asleep_by || !m.awoke_at) return null;
-  const minutes = Math.round((new Date(m.awoke_at).getTime() - new Date(m.asleep_by).getTime()) / 60_000);
+  const inWindow = (new Date(m.awoke_at).getTime() - new Date(m.asleep_by).getTime()) / 60_000;
+  const minutes = Math.round(inWindow - awakeHours(m.awake_periods, m.asleep_by, m.awoke_at) * 60);
+  const at = (iso: string) => clockIn(iso, zoneOf(m))?.time;
   if (!(minutes > 0 && minutes < 24 * 60)) return null;
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')} · ${clock(m.asleep_by)}–${clock(m.awoke_at)}`;
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')} · ${at(m.asleep_by)}–${at(m.awoke_at)}`;
 }
 
 function chips(m: DailyMetrics | undefined): Array<[string, string]> {

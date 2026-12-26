@@ -12,13 +12,17 @@ from api.api_schemas.health.health_data import (
     HealthFillSchema,
     HealthRefreshSchema,
     HealthSyncSchema,
+    NightSchema,
 )
 from api.db.database import DBSessionDep
 from api.middleware.auth import CurrentUser
 from api.routes.route_prefix import HEALTH_DATA_URL
 from api.services.health.fill import HealthFillService
-from api.services.health.reader import HealthReader, is_health_user
+from api.services.health.nights import HOME_ZONE, minutes_asleep
+from api.services.health.reader import HealthDay, HealthReader, is_health_user
+from api.services.health.sources import night_and_naps
 from api.services.health.sync_job import SyncStartError, start_sync
+from api.services.health.zones import day_zones
 from api.utils.utils import create_response
 
 router = APIRouter(prefix="/" + HEALTH_DATA_URL)
@@ -38,8 +42,32 @@ def _check_range(start_date: dt.date, end_date: dt.date, max_days: int) -> None:
         )
 
 
+# The stages and the record's own total are rounded apart, so a small difference means nothing.
+_ROUNDING_MINUTES = 3
+
+
+def _night_figures(day: HealthDay, zone: ZoneInfo) -> NightSchema | None:
+    night, _ = night_and_naps(day=day, zone=zone)
+    if night is None or not day.stages or day.sleep_minutes_asleep is None:
+        return None
+    asleep = minutes_asleep(stages=day.stages, sleep=night)
+    if abs(asleep - day.sleep_minutes_asleep) <= _ROUNDING_MINUTES:
+        return None
+
+    def of_kind(kind: str, whole_record: int | None) -> int | None:
+        return None if whole_record is None else minutes_asleep(stages=day.stages, sleep=night, kinds=(kind,))
+
+    return NightSchema(
+        sleep_minutes_asleep=asleep,
+        sleep_deep_minutes=of_kind(kind="DEEP", whole_record=day.sleep_deep_minutes),
+        sleep_light_minutes=of_kind(kind="LIGHT", whole_record=day.sleep_light_minutes),
+        sleep_rem_minutes=of_kind(kind="REM", whole_record=day.sleep_rem_minutes),
+    )
+
+
 @router.get("/daily", response_model=SingleItemResponse[HealthDailySchema])
 async def daily(
+    session: DBSessionDep,
     current_user: CurrentUser,
     start_date: dt.date = Query(..., description="First day (inclusive)"),
     end_date: dt.date = Query(..., description="Last day (inclusive)"),
@@ -51,6 +79,7 @@ async def daily(
     reader = HealthReader()
     days = await reader.daily(start_date, end_date)
     sync = await reader.sync_health() if days is not None else None
+    zones = await day_zones(session=session, user_id=current_user.id, start=start_date, end=end_date)
     return create_response(
         HealthDailySchema(
             enabled=True,
@@ -68,6 +97,7 @@ async def daily(
                     exercise_minutes=day.exercise_minutes,
                     resting_heart_rate=day.resting_heart_rate,
                     hrv_avg_ms=day.hrv_avg_ms,
+                    night=_night_figures(day=day, zone=zones.get(day.date, HOME_ZONE)),
                 )
                 for day in sorted((days or {}).values(), key=lambda d: d.date)
             ],

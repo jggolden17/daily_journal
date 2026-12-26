@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { threadsApi } from './threads';
-import type { DailyMetrics, FieldSources, MetricsSummary } from '../types/metrics';
+import type { AwakePeriod, DailyMetrics, FieldSources, MetricsSummary } from '../types/metrics';
 
 // Backend response types
 interface SingleItemResponse<T> {
@@ -21,6 +21,7 @@ interface MetricResponse {
   id: string;
   thread_id: string;
   date?: string;
+  went_to_bed_at?: string | null;
   asleep_by: string | null;
   awoke_at: string | null;
   out_of_bed_at: string | null;
@@ -32,6 +33,8 @@ interface MetricResponse {
   personal_productivity: number | null;
   additional_metrics: Record<string, unknown> | null;
   naps: { asleep_at: string; awoke_at: string; quality: number | null }[] | null;
+  awake_periods?: AwakePeriod[] | null;
+  timezone?: string | null;
   field_sources?: FieldSources | null;
   created_at: string;
   updated_at: string;
@@ -84,6 +87,7 @@ function metricToDailyMetrics(metric: MetricResponse, date: string): DailyMetric
   return {
     date,
     thread_id: metric.thread_id,
+    went_to_bed_at: metric.went_to_bed_at ?? null,
     asleep_by: metric.asleep_by,
     awoke_at: metric.awoke_at,
     out_of_bed_at: metric.out_of_bed_at,
@@ -94,6 +98,8 @@ function metricToDailyMetrics(metric: MetricResponse, date: string): DailyMetric
     paid_productivity: metric.paid_productivity,
     personal_productivity: metric.personal_productivity,
     naps: metric.naps ?? null,
+    awake_periods: metric.awake_periods ?? null,
+    timezone: metric.timezone ?? null,
     field_sources: metric.field_sources ?? null,
   };
 }
@@ -105,6 +111,7 @@ function dailyMetricsToMetricCreate(
 ): Omit<MetricResponse, 'id' | 'created_at' | 'updated_at' | 'date'> {
   return {
     thread_id,
+    went_to_bed_at: metrics.went_to_bed_at || null,
     asleep_by: metrics.asleep_by || null,
     awoke_at: metrics.awoke_at || null,
     out_of_bed_at: metrics.out_of_bed_at || null,
@@ -116,6 +123,8 @@ function dailyMetricsToMetricCreate(
     personal_productivity: metrics.personal_productivity ?? null,
     additional_metrics: null,
     naps: metrics.naps ?? null,
+    awake_periods: metrics.awake_periods ?? null,
+    timezone: metrics.timezone ?? null,
   };
 }
 

@@ -2,6 +2,14 @@ import { apiClient } from './client';
 
 // Fitbit data from the separate health store (G1, G2). Only the user it belongs to gets any.
 
+/** Sleep in the night by the user's rules: awake periods and naps left out. */
+export interface HealthNight {
+  sleep_minutes_asleep: number;
+  sleep_deep_minutes: number | null;
+  sleep_light_minutes: number | null;
+  sleep_rem_minutes: number | null;
+}
+
 export interface HealthDay {
   date: string;
   sleep_minutes_asleep: number | null;
@@ -14,6 +22,8 @@ export interface HealthDay {
   exercise_minutes: number | null;
   resting_heart_rate: number | null;
   hrv_avg_ms: number | null;
+  /** Set when it differs from the figures above. */
+  night?: HealthNight | null;
 }
 
 export interface HealthSync {

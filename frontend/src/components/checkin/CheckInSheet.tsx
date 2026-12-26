@@ -4,8 +4,9 @@ import { healthApi } from '../../api/health';
 import { metricsApi } from '../../api/metrics';
 import { usePrompts } from '../../hooks/usePrompts';
 import { useSleepRefresh } from '../../hooks/useSleepRefresh';
-import type { DailyMetrics } from '../../types/metrics';
+import { importedFrom, type DailyMetrics } from '../../types/metrics';
 import { getPreviousDay } from '../../utils/dateFormatting';
+import { clockIn, zoneOf } from '../../utils/dayZone';
 import { missingDayRatings } from '../../utils/dayStatus';
 import type { RatingKey } from '../../utils/metricInfo';
 import { reflectionPath, type DueReflection } from '../../utils/reflectionStatus';
@@ -37,9 +38,8 @@ interface CheckInSheetProps {
   monthly: DueReflection | null;
 }
 
-function formatTime(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+function formatTime(iso: string | null | undefined, zone: string): string | null {
+  return iso ? (clockIn(iso, zone)?.time ?? null) : null;
 }
 
 function isSunday(date: string): boolean {
@@ -90,8 +90,8 @@ export function CheckInSheet({
   const sleepRefresh = useSleepRefresh(date, async () => {
     const fresh = await metricsApi.getDaily(date);
     if (!fresh) return;
-    const { thread_id, asleep_by, awoke_at, out_of_bed_at, naps, field_sources } = fresh;
-    setToday((m) => ({ ...m, thread_id, asleep_by, awoke_at, out_of_bed_at, naps, field_sources }));
+    const { thread_id, went_to_bed_at, asleep_by, awoke_at, out_of_bed_at, awake_periods, naps, timezone, field_sources } = fresh;
+    setToday((m) => ({ ...m, thread_id, went_to_bed_at, asleep_by, awoke_at, out_of_bed_at, awake_periods, naps, timezone, field_sources }));
     onSaved();
   });
 
@@ -223,11 +223,13 @@ export function CheckInSheet({
 
   const title = flow === 'morning' ? 'Morning check-in' : 'End of day';
   const TitleIcon = flow === 'morning' ? SunIcon : MoonIcon;
-  const asleep = formatTime(today.asleep_by);
-  const awoke = formatTime(today.awoke_at);
-  const up = formatTime(today.out_of_bed_at);
+  const toBed = formatTime(today.went_to_bed_at, zoneOf(today));
+  const asleep = formatTime(today.asleep_by, zoneOf(today));
+  const awoke = formatTime(today.awoke_at, zoneOf(today));
+  const up = formatTime(today.out_of_bed_at, zoneOf(today));
   const sources = today.field_sources;
-  const fromFitbit = sources?.asleep_by === 'google' || sources?.awoke_at === 'google' || sources?.out_of_bed_at === 'google';
+  const device = importedFrom(sources?.asleep_by) ?? importedFrom(sources?.awoke_at) ?? importedFrom(sources?.out_of_bed_at);
+  const awake = (today.awake_periods ?? []).map((p) => `${formatTime(p.awake_from, zoneOf(today))}–${formatTime(p.awake_to, zoneOf(today))}`);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
@@ -259,9 +261,11 @@ export function CheckInSheet({
                     <h3 className="text-sm font-semibold text-gray-900">Last night</h3>
                     {asleep && awoke ? (
                       <p className="mt-1 text-sm text-gray-600">
-                        Asleep {asleep} · awake {awoke}
+                        {toBed && <>To bed {toBed} · </>}
+                        {toBed ? 'asleep' : 'Asleep'} {asleep} · awake {awoke}
                         {up && <> · up {up}</>}
-                        {fromFitbit && <span className="text-gray-400"> · from Fitbit</span>}{' '}
+                        {awake.length > 0 && <> · awake in the night {awake.join(', ')}</>}
+                        {device && <span className="text-gray-400"> · from {device}</span>}{' '}
                         <button type="button" onClick={onOpenMetrics} className="text-gray-400 hover:text-jade-600 underline-offset-2 hover:underline">
                           edit
                         </button>

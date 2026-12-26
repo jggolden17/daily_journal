@@ -3,6 +3,15 @@ import datetime as dt
 from pydantic import BaseModel
 
 
+class NightSchema(BaseModel):
+    """Sleep in the night by the user's rules: awake periods and naps left out."""
+
+    sleep_minutes_asleep: int
+    sleep_deep_minutes: int | None
+    sleep_light_minutes: int | None
+    sleep_rem_minutes: int | None
+
+
 class HealthDaySchema(BaseModel):
     """Display-only Fitbit figures for one day (G2, M2)."""
 
@@ -17,6 +26,8 @@ class HealthDaySchema(BaseModel):
     exercise_minutes: float | None
     resting_heart_rate: int | None
     hrv_avg_ms: float | None
+    # Set when it differs from the main record above (a nap within the record, or a night in two records).
+    night: NightSchema | None
 
 
 class HealthSyncSchema(BaseModel):
