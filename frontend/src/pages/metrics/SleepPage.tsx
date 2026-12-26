@@ -10,11 +10,13 @@ import { MetricsHeader } from '../../components/metrics/MetricsHeader';
 import { RangeControl } from '../../components/metrics/RangeControl';
 import { CompositionChart } from '../../components/metrics/sleep/CompositionChart';
 import { LastNightCard } from '../../components/metrics/sleep/LastNightCard';
+import { SleepRefreshButton } from '../../components/metrics/sleep/SleepRefreshButton';
 import { StageLegend } from '../../components/metrics/sleep/StageBar';
 import { formatClock, formatDay, formatHM, selectLastNight, summarise } from '../../components/metrics/sleep/sleepModel';
 import { useIsPhone } from '../../components/metrics/sleep/useIsPhone';
 import { useMetricDays } from '../../hooks/useMetricDays';
 import { useMetricsRangeState } from '../../hooks/useMetricsRangeState';
+import { useSleepRefresh } from '../../hooks/useSleepRefresh';
 import type { MetricDay } from '../../utils/metricDays';
 import { addDays, qualityAdjustedHours, rangeForPreset, type MetricsRange, type RangePreset } from '../../utils/metricsRange';
 import { localDateKey } from '../../utils/reflectionStatus';
@@ -228,6 +230,10 @@ export function SleepPage() {
   const recentFrom = addDays(today, -30);
   const recent = useMetricDays(recentFrom, today);
   const ranged = useMetricDays(addDays(lastNightOnly ? recentFrom : range.from, -LEAD_DAYS), lastNightOnly ? today : range.to);
+  const refresh = useSleepRefresh(today, async () => {
+    recent.reload();
+    ranged.reload();
+  });
   const rangedLead = ranged.days.slice(0, LEAD_DAYS);
   const rangedDays = ranged.days.slice(LEAD_DAYS);
   const last = useMemo(() => selectLastNight(recent.days, today), [recent.days, today]);
@@ -243,6 +249,11 @@ export function SleepPage() {
         <LastNightCard last={last} healthEnabled={recent.healthEnabled} />
       ) : (
         <p className="text-sm text-gray-500">No sleep logged in the last 30 nights.</p>
+      )}
+      {recent.healthEnabled && (
+        <div className="mt-3">
+          <SleepRefreshButton refresh={refresh} />
+        </div>
       )}
     </section>
   );

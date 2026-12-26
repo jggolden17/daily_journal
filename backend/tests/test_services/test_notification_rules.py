@@ -14,9 +14,11 @@ from api.services.notifications.rules import (
     DueSlot,
     Message,
     Reminder,
+    afternoon_start,
     backup_problem,
     combine,
     due_slots,
+    evening_message,
     fitbit_problem,
     group_by_channel,
     metrics_message,
@@ -45,6 +47,7 @@ def test_defaults_match_the_agreed_rules():
     rules = NotificationRules()
     assert rules.metrics.times == ["12:00"]
     assert rules.writing.times == ["16:00"]
+    assert rules.evening.enabled and rules.evening.times == ["21:00"]
     assert rules.weekly_reflection.times == ["16:00"] and rules.weekly_reflection.weekday == 6
     assert rules.monthly_reflection.times == ["16:00"] and rules.monthly_reflection.weekday == 6
     assert rules.metrics.channels == ["webpush", "telegram"]
@@ -130,6 +133,25 @@ def test_metrics_message_with_no_rows_at_all_asks_for_everything_watched():
     assert "sleep quality, time asleep, wake time" in message.body
     # Saturday: paid productivity skipped
     assert "paid productivity" not in message.body
+
+
+def test_evening_rule_is_on_for_settings_saved_before_it_existed_and_can_be_switched_off():
+    saved_before = NotificationRules().model_dump(exclude={"evening"})
+    at_nine = _at(dt.date(2026, 12, 21), 21, 5)
+    assert due_slots(rules=NotificationRules.model_validate(saved_before), now=at_nine) == [
+        DueSlot(rule="evening", slot="2026-12-21T21:00")
+    ]
+    assert due_slots(rules=_rules(evening={"enabled": False}), now=at_nine) == []
+
+
+def test_evening_message():
+    assert evening_message(written_since_noon=True, today=SUNDAY) is None
+    message = evening_message(written_since_noon=False, today=SUNDAY)
+    assert message is not None and message.path == "/day/2026-12-20?checkin=evening"
+
+
+def test_afternoon_starts_at_noon_in_london():
+    assert afternoon_start(today=dt.date(2026, 7, 1)) == dt.datetime(2026, 7, 1, 11, 0, tzinfo=dt.timezone.utc)
 
 
 def test_writing_message():

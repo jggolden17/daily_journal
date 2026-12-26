@@ -44,3 +44,18 @@ class HealthFillSchema(BaseModel):
     dry_run: bool
     filled_dates: list[dt.date]
     fields_filled: int
+
+
+class HealthRefreshSchema(BaseModel):
+    """A re-fetch of one day's sleep: what the store already had, and whether a new sync is on its way.
+
+    When sync_started, fill the day again until it changes or the store's last_success_at passes previous_success_at.
+    """
+
+    enabled: bool
+    available: bool
+    fields_filled: int
+    sync_started: bool
+    # why no sync started, when one should have
+    sync_error: str | None
+    previous_success_at: dt.datetime | None

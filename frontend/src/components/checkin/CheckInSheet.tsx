@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { healthApi } from '../../api/health';
 import { metricsApi } from '../../api/metrics';
 import { usePrompts } from '../../hooks/usePrompts';
+import { useSleepRefresh } from '../../hooks/useSleepRefresh';
 import type { DailyMetrics } from '../../types/metrics';
 import { getPreviousDay } from '../../utils/dateFormatting';
 import { missingDayRatings } from '../../utils/dayStatus';
@@ -11,6 +12,7 @@ import { reflectionPath, type DueReflection } from '../../utils/reflectionStatus
 import { useSettings } from '../../utils/settings';
 import { LoadingScreen } from '../loading/TreeLoader';
 import { RatingButtons } from '../metrics/RatingButtons';
+import { SleepRefreshButton } from '../metrics/sleep/SleepRefreshButton';
 import { CloseIcon, MoonIcon, ReflectIcon, SunIcon } from '../ui/icons';
 
 // Morning (H1) and end-of-day (H2) check-ins: the metrics flow built from whatever is missing,
@@ -83,6 +85,15 @@ export function CheckInSheet({
   // Ratings the flow asks for are fixed when it opens, so a rating doesn't vanish once you tap it.
   const [askToday, setAskToday] = useState<RatingKey[]>([]);
   const [askPrev, setAskPrev] = useState<RatingKey[]>([]);
+
+  // Runs on if the sheet moves to another step, so a later save never resends the old times.
+  const sleepRefresh = useSleepRefresh(date, async () => {
+    const fresh = await metricsApi.getDaily(date);
+    if (!fresh) return;
+    const { thread_id, asleep_by, awoke_at, out_of_bed_at, naps, field_sources } = fresh;
+    setToday((m) => ({ ...m, thread_id, asleep_by, awoke_at, out_of_bed_at, naps, field_sources }));
+    onSaved();
+  });
 
   const questions = useMemo(
     () => prompts.filter((p) => p.category === 'evening' && !p.hidden).sort((a, b) => a.position - b.position),
@@ -263,6 +274,9 @@ export function CheckInSheet({
                         </button>
                       </p>
                     )}
+                    <div className="mt-2">
+                      <SleepRefreshButton refresh={sleepRefresh} />
+                    </div>
                   </div>
                   <RatingButtons
                     metric="sleep_quality"

@@ -122,6 +122,14 @@ export const FlameIcon = (p: IconProps) => (
     <path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-9-1 2-2 3-4 3 0-2-1-4-1-6-3 3-5 7-5 12a7 7 0 0 0 7 7Z" />
   </Icon>
 );
+export const RefreshIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M20 11a8 8 0 0 0-14-4.5L3.5 9" />
+    <path d="M3.5 4v5h5" />
+    <path d="M4 13a8 8 0 0 0 14 4.5l2.5-2.5" />
+    <path d="M20.5 20v-5h-5" />
+  </Icon>
+);
 export const CheckIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M20 6 9 17l-5-5" />

@@ -44,6 +44,10 @@ const RULE_TEXT: Record<RuleName, { title: string; summary: string }> = {
     summary: "Today's morning metrics, and yesterday's ratings, if any are still empty.",
   },
   writing: { title: 'Writing', summary: 'If nothing is written today.' },
+  evening: {
+    title: 'Reflect on the day',
+    summary: 'If no entry was started since noon. A morning note does not count, even if you edit it later.',
+  },
   weekly_reflection: {
     title: 'Weekly reflection',
     summary: "If the week's reflection isn't written (this week on a Sunday, otherwise the last full week).",
@@ -57,7 +61,7 @@ const RULE_TEXT: Record<RuleName, { title: string; summary: string }> = {
     summary: 'If a backup failed or is overdue, or the Fitbit sync has stopped. Repeats daily until fixed; silent when all is well.',
   },
 };
-const RULE_ORDER: RuleName[] = ['metrics', 'writing', 'weekly_reflection', 'monthly_reflection', 'problems'];
+const RULE_ORDER: RuleName[] = ['metrics', 'writing', 'evening', 'weekly_reflection', 'monthly_reflection', 'problems'];
 
 function toggle<T>(list: readonly T[], item: T, on: boolean): T[] {
   return on ? [...new Set([...list, item])] : list.filter((x) => x !== item);

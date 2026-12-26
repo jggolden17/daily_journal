@@ -1,12 +1,16 @@
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, status
+from starlette.concurrency import run_in_threadpool
 
+from api import HEALTH_SYNC_JOB
 from api.api_schemas.generic import SingleItemResponse
 from api.api_schemas.health.health_data import (
     HealthDailySchema,
     HealthDaySchema,
     HealthFillSchema,
+    HealthRefreshSchema,
     HealthSyncSchema,
 )
 from api.db.database import DBSessionDep
@@ -14,6 +18,7 @@ from api.middleware.auth import CurrentUser
 from api.routes.route_prefix import HEALTH_DATA_URL
 from api.services.health.fill import HealthFillService
 from api.services.health.reader import HealthReader, is_health_user
+from api.services.health.sync_job import SyncStartError, start_sync
 from api.utils.utils import create_response
 
 router = APIRouter(prefix="/" + HEALTH_DATA_URL)
@@ -21,6 +26,8 @@ router = APIRouter(prefix="/" + HEALTH_DATA_URL)
 # Long ranges are the fill job's work (api.jobs.health_fill), not a request's.
 _MAX_FILL_DAYS = 31
 _MAX_READ_DAYS = 3660
+# The health store's civil dates are Europe/London days.
+_TZ = ZoneInfo("Europe/London")
 
 
 def _check_range(start_date: dt.date, end_date: dt.date, max_days: int) -> None:
@@ -91,5 +98,48 @@ async def fill(
             dry_run=result.dry_run,
             filled_dates=result.filled_dates,
             fields_filled=result.fields_filled,
+        )
+    )
+
+
+@router.post("/refresh", response_model=SingleItemResponse[HealthRefreshSchema])
+async def refresh(
+    session: DBSessionDep,
+    current_user: CurrentUser,
+    date: dt.date = Query(..., description="The day whose sleep to re-fetch"),
+) -> SingleItemResponse[HealthRefreshSchema]:
+    """Fill a day from the store as it is now, then start a new Fitbit sync without waiting for it to finish.
+
+    The sync covers today and yesterday, so an older day is only filled.
+    """
+    if not is_health_user(current_user.email):
+        return create_response(
+            HealthRefreshSchema(
+                enabled=False, available=False, fields_filled=0, sync_started=False, sync_error=None, previous_success_at=None
+            )
+        )
+    reader = HealthReader()
+    # Filled before the sync starts, so the first change a later fill finds comes from the new sync.
+    result = await HealthFillService(session=session, reader=reader).fill(
+        user_id=current_user.id, start=date, end=date, dry_run=False
+    )
+    previous = await reader.sync_health() if result.available else None
+    sync_started = False
+    sync_error: str | None = None
+    covered = date >= dt.datetime.now(_TZ).date() - dt.timedelta(days=1)
+    if result.available and covered and HEALTH_SYNC_JOB:
+        try:
+            await run_in_threadpool(start_sync, job=HEALTH_SYNC_JOB)
+            sync_started = True
+        except SyncStartError as err:
+            sync_error = str(err)
+    return create_response(
+        HealthRefreshSchema(
+            enabled=True,
+            available=result.available,
+            fields_filled=result.fields_filled,
+            sync_started=sync_started,
+            sync_error=sync_error,
+            previous_success_at=None if previous is None else previous.last_success_at,
         )
     )

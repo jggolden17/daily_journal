@@ -98,11 +98,19 @@ HEALTH_DATA_USER_EMAIL=<owner's login email> ./deployment/deploy-backend.sh
 3. Schedule the fill (same two variables): `./deployment/setup-scripts/setup-health-fill.sh`. It runs at 10:00 and 22:00 Europe/London, after health_data's syncs.
 4. One-off history fill: dry run first, then for real (command in the script's header). It only fills empty fields.
 
-Every later `deploy-backend.sh` needs the same two variables.
+5. For "Re-fetch from Fitbit", let the runtime SA run the store's sync job, and only that job:
+```zsh
+gcloud run jobs add-iam-policy-binding health-data-sync --project=jgg-health-data --region=europe-west2 \
+  --member="serviceAccount:daily-journal-sa@<journal project>.iam.gserviceaccount.com" \
+  --role=roles/run.jobsExecutorWithOverrides
+```
+Without it the button still copies the last sync, and says it couldn't start a new one.
+
+Every later `deploy-backend.sh` needs the same two variables. `HEALTH_SYNC_JOB` defaults to that job.
 
 ## Notifications
 
-Reminders (metrics still empty at noon, nothing written by 16:00, weekly and monthly reflections) and problem alerts (a backup failed, warned, is overdue or unreadable; the Fitbit sync is stale or unreachable; checked daily at 09:00, silent when all is well) go to Web Push on the installed app and/or a Telegram bot. Rules, times and channels are set per user in Settings > Notifications and stored in the `notifications` schema. The Cloud Run job `daily-journal-notify` (`api.jobs.notify`) runs every 15 minutes, sends whatever is due, and records each send in `notifications.log`. A failed send is retried by later runs for two hours.
+Reminders (metrics still empty at noon, nothing written by 16:00, nothing written since noon by 21:00, weekly and monthly reflections) and problem alerts (a backup failed, warned, is overdue or unreadable; the Fitbit sync is stale or unreachable; checked daily at 09:00, silent when all is well) go to Web Push on the installed app and/or a Telegram bot. Rules, times and channels are set per user in Settings > Notifications and stored in the `notifications` schema. The Cloud Run job `daily-journal-notify` (`api.jobs.notify`) runs every 15 minutes, sends whatever is due, and records each send in `notifications.log`. A failed send is retried by later runs for two hours.
 
 Secrets (each channel is off while its secret is missing):
 - `journal-telegram-bot-token`: the bot's token from @BotFather.

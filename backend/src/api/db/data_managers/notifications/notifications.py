@@ -178,6 +178,16 @@ class NotificationsDataManager(SessionMixin):
         )
         return bool((await self.session.execute(stmt)).scalar_one())
 
+    async def has_writing_since(self, user_id: uuid.UUID, date: dt.date, since: dt.datetime) -> bool:
+        """Whether an entry on the date was started at or after `since`; later edits to an earlier one don't count."""
+        stmt = select(
+            exists()
+            .where(EntriesModel.thread_id == ThreadsModel.id)
+            .where(ThreadsModel.user_id == user_id, ThreadsModel.date == date)
+            .where(EntriesModel.written_at >= since)
+        )
+        return bool((await self.session.execute(stmt)).scalar_one())
+
     async def has_weekly_reflection(self, user_id: uuid.UUID, start: dt.date, end: dt.date) -> bool:
         """Whether the weekly reflection for exactly this period exists."""
         stmt = select(

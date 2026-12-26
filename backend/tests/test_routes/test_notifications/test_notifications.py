@@ -9,11 +9,16 @@ from pathlib import Path
 from typing import Generator
 
 import httpx
+import psycopg2
 import pytest
 
 from api.services.notifications.channels import load_vapid, vapid_public_key
 from api.services.notifications.rules import TZ
 from tests.conftest import (
+    DB_HOST,
+    DB_PASSWORD,
+    DB_PORT,
+    DB_USER,
     TEST_API_BASE_URL,
     AuthenticatedClient,
     _create_test_refresh_token_record,
@@ -178,6 +183,55 @@ def test_job_finds_due_reminders_from_the_database(
     output = _run_job(test_database=test_database, now=afternoon)
     assert "Would send on telegram: writing" not in output
     client.delete(f"/api/latest/entries/{entry.json()['data'][0]['id']}")
+
+
+def _set_entry_times(test_database: str, entry_id: str, written: dt.datetime, created: dt.datetime, updated: dt.datetime) -> None:
+    conn = psycopg2.connect(host=DB_HOST, port=DB_PORT, user=DB_USER, password=DB_PASSWORD, database=test_database)
+    try:
+        with conn, conn.cursor() as cursor:
+            cursor.execute(
+                "UPDATE journal.entries SET written_at = %s, created_at = %s, updated_at = %s WHERE id = %s",
+                (written, created, updated, entry_id),
+            )
+    finally:
+        conn.close()
+
+
+def test_evening_reminder_ignores_a_morning_note_until_something_is_written_after_noon(
+    client: AuthenticatedClient, test_database: str, test_thread: dict
+):
+    rules = _settings(client)["rules"]
+    rules["evening"]["channels"] = ["telegram"]
+    assert client.put(f"{BASE}/settings", json={"rules": rules, "telegram_chat_id": "42"}).status_code == 200
+    today = dt.date.fromisoformat(test_thread["date"])
+
+    def at(hour: int) -> dt.datetime:
+        return dt.datetime.combine(today, dt.time(hour, 5), tzinfo=TZ)
+
+    def reminded() -> bool:
+        return "Would send on telegram: evening" in _run_job(test_database=test_database, now=at(21))
+
+    assert reminded()
+    response = client.post(
+        "/api/latest/entries", json=[{"thread_id": str(test_thread["id"]), "raw_markdown": "Morning note"}]
+    )
+    entry_id = response.json()["data"][0]["id"]
+    _set_entry_times(test_database, entry_id, written=at(8), created=at(8), updated=at(8))
+    assert reminded()
+    # written offline in the morning, reached the server in the afternoon
+    _set_entry_times(test_database, entry_id, written=at(8), created=at(14), updated=at(14))
+    assert reminded()
+    # the morning note edited in the evening
+    _set_entry_times(test_database, entry_id, written=at(8), created=at(8), updated=at(20))
+    assert reminded()
+    _set_entry_times(test_database, entry_id, written=at(18), created=at(18), updated=at(18))
+    assert not reminded()
+
+    rules["evening"]["enabled"] = False
+    assert client.put(f"{BASE}/settings", json={"rules": rules, "telegram_chat_id": "42"}).status_code == 200
+    _set_entry_times(test_database, entry_id, written=at(8), created=at(8), updated=at(8))
+    assert not reminded()
+    client.delete(f"/api/latest/entries/{entry_id}")
 
 
 def test_owner_without_a_saved_chat_uses_the_default_chat_and_others_do_not(

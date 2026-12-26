@@ -61,6 +61,13 @@ class WritingRule(_RuleBase):
     days: list[Weekday] = Field(default_factory=lambda: list(ALL_DAYS))
 
 
+class EveningRule(_RuleBase):
+    """No entry started on today's page since noon; a morning note doesn't count, even if edited later."""
+
+    times: list[SlotTime] = Field(default_factory=lambda: ["21:00"], min_length=1, max_length=6)
+    days: list[Weekday] = Field(default_factory=lambda: list(ALL_DAYS))
+
+
 class WeeklyReflectionRule(_RuleBase):
     """On `weekday`, the week's reflection not written: this week on a Sunday, otherwise the last full week."""
 
@@ -91,12 +98,13 @@ class NotificationRules(BaseModel):
 
     metrics: MetricsRule = Field(default_factory=MetricsRule)
     writing: WritingRule = Field(default_factory=WritingRule)
+    evening: EveningRule = Field(default_factory=EveningRule)
     weekly_reflection: WeeklyReflectionRule = Field(default_factory=WeeklyReflectionRule)
     monthly_reflection: MonthlyReflectionRule = Field(default_factory=MonthlyReflectionRule)
     problems: ProblemsRule = Field(default_factory=ProblemsRule)
 
 
-RuleName = Literal["metrics", "writing", "weekly_reflection", "monthly_reflection", "problems"]
+RuleName = Literal["metrics", "writing", "evening", "weekly_reflection", "monthly_reflection", "problems"]
 
 
 class ChannelStatus(BaseModel):

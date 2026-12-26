@@ -84,7 +84,8 @@ def plan_fill(stored: dict[str, Any], sources: dict[str, str] | None, google: di
 
     Fills a field that is empty and not the user's, and refreshes one still marked as from Fitbit.
     Never touches a field the user owns, and never clears a value because Fitbit no longer has one. Skips an
-    out-of-bed time that would come before the day's wake time (e.g. one the user typed later than Fitbit's).
+    out-of-bed time that would come before the day's wake time (e.g. one the user typed later than Fitbit's), and
+    clears a stored one from Fitbit that now does (left from a night first synced half-finished).
     """
     current_sources = dict(sources or {})
     values: dict[str, Any] = {}
@@ -105,6 +106,12 @@ def plan_fill(stored: dict[str, Any], sources: dict[str, str] | None, google: di
                 continue
         values[field] = google[field]
         current_sources[field] = GOOGLE
+    if current_sources.get("out_of_bed_at") == GOOGLE and "out_of_bed_at" not in values:
+        awoke = _parse_dt(values.get("awoke_at", stored.get("awoke_at")))
+        out_of_bed = _parse_dt(stored.get("out_of_bed_at"))
+        if awoke is not None and out_of_bed is not None and out_of_bed < awoke:
+            values["out_of_bed_at"] = None
+            current_sources.pop("out_of_bed_at")
     if not values:
         return None
     return FieldUpdate(values=values, field_sources=current_sources)

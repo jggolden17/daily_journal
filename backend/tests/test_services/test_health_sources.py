@@ -80,6 +80,18 @@ def test_fill_moves_a_fitbit_wake_time_back_when_the_night_ended_awake():
     assert update.field_sources == {"awoke_at": "google", "out_of_bed_at": "google"}
 
 
+def test_fill_clears_a_fitbit_out_of_bed_time_left_from_a_half_synced_night():
+    # First synced as woke 22:15, up 22:45; the full night then ends asleep at 06:00, so Fitbit has no out-of-bed time.
+    stored = {"awoke_at": _T1, "out_of_bed_at": _T2}
+    update = plan_fill(stored=stored, sources={"awoke_at": "google", "out_of_bed_at": "google"}, google={"awoke_at": _END})
+    assert update is not None
+    assert update.values == {"awoke_at": _END, "out_of_bed_at": None}
+    assert update.field_sources == {"awoke_at": "google"}
+    # The user's own out-of-bed time stays.
+    update = plan_fill(stored=stored, sources={"awoke_at": "google", "out_of_bed_at": "manual"}, google={"awoke_at": _END})
+    assert update is not None and update.values == {"awoke_at": _END}
+
+
 def test_typing_a_wake_time_after_fitbits_out_of_bed_time_clears_it():
     stored = {"awoke_at": _T1, "out_of_bed_at": _T2}
     sources = {"awoke_at": "google", "out_of_bed_at": "google"}

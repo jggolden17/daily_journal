@@ -86,6 +86,8 @@ if ! gcloud secrets describe "$HEALTH_DATABASE_SECRET" &>/dev/null; then
 fi
 SECRETS_ARGS="${SECRETS_ARGS},HEALTH_DATABASE_URL=${HEALTH_DATABASE_SECRET}:latest"
 log_info "Fitbit data: on (${HEALTH_DATABASE_SECRET})"
+# The job "Re-fetch from Fitbit" runs; needs a one-off grant (docs/deployment/deployment-overview.md, "Fitbit health data").
+HEALTH_SYNC_JOB=${HEALTH_SYNC_JOB:-"projects/jgg-health-data/locations/${GCP_REGION}/jobs/health-data-sync"}
 
 # Notifications (N1): each channel is on only if its secrets exist; see setup-scripts/setup-notifications.sh.
 for pair in "TELEGRAM_BOT_TOKEN=journal-telegram-bot-token" "TELEGRAM_CHAT_ID=journal-telegram-chat-id" \
@@ -112,6 +114,7 @@ COOKIE_SECURE: "true"
 COOKIE_SAME_SITE: "strict"
 BACKUP_BUCKET: "${BACKUP_BUCKET}"
 HEALTH_DATA_USER_EMAIL: "${HEALTH_DATA_USER_EMAIL}"
+HEALTH_SYNC_JOB: "${HEALTH_SYNC_JOB}"
 APP_BASE_URL: "${APP_BASE_URL}"
 EOF
 

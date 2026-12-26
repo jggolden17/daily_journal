@@ -48,6 +48,8 @@ Cons:
 - A fill sets empty, unmarked fields and refreshes `google` ones; it never touches `manual` or untracked values, and never clears a value.
 - A save keeps the marker of a value resent unchanged (compared to the minute), marks a changed value `manual`, and keeps a Fitbit value when an empty one is sent over it (a page loaded before a fill would otherwise wipe it). Clearing one's own value drops its marker, so Fitbit can fill it again.
 - Fills run on opening a recent day (frontend, background), on a schedule after each health_data sync (`api.jobs.health_fill`, Cloud Run job), and once over all history.
+- A fill clears a Fitbit out-of-bed time that comes before the day's new wake time: it is left from a night first synced half-finished.
+- "Re-fetch from Fitbit" (morning check-in, metrics pop-up, sleep page) fills the day, then starts health_data's own sync job through the Cloud Run API, since the store only has what its last scheduled sync fetched. The app fills again every few seconds until the day changes or the store's `last_success_at` moves (`utils/sleepRefresh.ts`). It keeps the rule above: the user's own times stay.
 - Display-only figures (`/health-data/daily`) are read live with a short timeout; the store being down hides them and shows a warning.
 - Only the user named by `HEALTH_DATA_USER_EMAIL` gets any health data.
 - Long timelines read Neon's daily views; the archive and BigQuery are never a default read path.

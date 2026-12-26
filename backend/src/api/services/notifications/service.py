@@ -32,9 +32,11 @@ from api.services.notifications.rules import (
     DueSlot,
     Message,
     Reminder,
+    afternoon_start,
     backup_problem,
     combine,
     due_slots,
+    evening_message,
     fitbit_problem,
     group_by_channel,
     metrics_message,
@@ -368,6 +370,9 @@ class NotificationsService(SessionMixin):
             )
         if slot.rule == "writing":
             return writing_message(written_today=await self._data.has_entry(user_id=user_id, date=today), today=today)
+        if slot.rule == "evening":
+            written = await self._data.has_writing_since(user_id=user_id, date=today, since=afternoon_start(today=today))
+            return evening_message(written_since_noon=written, today=today)
         if slot.rule == "problems":
             return await self._problems_message(user_id=user_id, rules=rules, now=now)
         if slot.rule == "weekly_reflection":

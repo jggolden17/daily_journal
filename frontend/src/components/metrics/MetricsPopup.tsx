@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { MetricsSlider } from "./MetricsSlider";
+import { SleepRefreshButton } from "./sleep/SleepRefreshButton";
 import { TimeInput12h } from "../ui/TimeInput12h";
+import { useSleepRefresh } from "../../hooks/useSleepRefresh";
 import { getPreviousDay } from "../../utils/dateFormatting";
 import type { DailyMetrics } from "../../types/metrics";
 import {
@@ -19,6 +21,8 @@ interface MetricsPopupProps {
   saving: boolean;
   onSave: (metrics: DailyMetrics) => Promise<DailyMetrics>;
   onSaveComplete?: (savedMetrics: DailyMetrics) => void;
+  /** Sleep times changed on the server: read `metrics` again, without setting `loading`. */
+  onSleepRefetched: () => Promise<void>;
 }
 
 type Page = 1 | 2 | 3;
@@ -29,6 +33,17 @@ function formatDateString(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function formatTimeString(date: Date): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Form values for a saved time, or an empty time on `defaultDate`. */
+function timeFields(iso: string | null | undefined, defaultDate: string): { date: string; time: string } {
+  if (!iso) return { date: defaultDate, time: "" };
+  const saved = new Date(iso);
+  return { date: formatDateString(saved), time: formatTimeString(saved) };
 }
 
 // Calculate sleep duration in hours
@@ -124,6 +139,7 @@ export function MetricsPopup({
   saving,
   onSave,
   onSaveComplete,
+  onSleepRefetched,
 }: MetricsPopupProps) {
   const [currentPage, setCurrentPage] = useState<Page>(1);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -146,74 +162,64 @@ export function MetricsPopup({
   const [naps, setNaps] = useState<NapFormEntry[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  const showSleepTimes = (source: DailyMetrics | null) => {
+    // Without a saved time: the evening before for falling asleep, the page's day for the rest
+    const asleepBy = timeFields(source?.asleep_by, getPreviousDay(date));
+    setAsleepByDate(asleepBy.date);
+    setAsleepByTime(asleepBy.time);
+    const awokeAt = timeFields(source?.awoke_at, date);
+    setAwokeAtDate(awokeAt.date);
+    setAwokeAtTime(awokeAt.time);
+    const outOfBedAt = timeFields(source?.out_of_bed_at, date);
+    setOutOfBedAtDate(outOfBedAt.date);
+    setOutOfBedAtTime(outOfBedAt.time);
+  };
+
+  const showNaps = (source: DailyMetrics | null) => {
+    setNaps(
+      (source?.naps ?? []).map((nap, i) => ({
+        id: `nap-${i}-${nap.asleep_at}`,
+        asleepAtTime: formatTimeString(new Date(nap.asleep_at)),
+        awokeAtTime: formatTimeString(new Date(nap.awoke_at)),
+        quality: nap.quality,
+      })),
+    );
+  };
+
+  // Set while a re-fetch brings new metrics in, so ratings chosen meanwhile and the step stay as they are.
+  const sleepOnlyRef = useRef(false);
+  const sleepRefresh = useSleepRefresh(date, async () => {
+    sleepOnlyRef.current = true;
+    try {
+      await onSleepRefetched();
+    } catch (error) {
+      sleepOnlyRef.current = false;
+      throw error;
+    }
+  });
+
   // Initialize form from metrics when popup opens or metrics change
   useEffect(() => {
+    const sleepOnly = sleepOnlyRef.current;
+    sleepOnlyRef.current = false;
     if (!isOpen) return;
 
-    // Set defaults
-    const previousDay = getPreviousDay(date);
-    const pageDate = date; // Use the date of the current day-page
-
-    // Initialize asleep_by: default to previous day, or use existing value
-    if (metrics?.asleep_by) {
-      const asleepBy = new Date(metrics.asleep_by);
-      setAsleepByDate(formatDateString(asleepBy));
-      setAsleepByTime(
-        `${String(asleepBy.getHours()).padStart(2, "0")}:${String(asleepBy.getMinutes()).padStart(2, "0")}`,
-      );
-    } else {
-      setAsleepByDate(previousDay);
-      setAsleepByTime("");
+    showSleepTimes(metrics);
+    if (sleepOnly) {
+      if (metrics?.field_sources?.naps === "google") showNaps(metrics);
+      return;
     }
-
-    // Initialize awoke_at: default to page date, or use existing value
-    if (metrics?.awoke_at) {
-      const awokeAt = new Date(metrics.awoke_at);
-      setAwokeAtDate(formatDateString(awokeAt));
-      setAwokeAtTime(
-        `${String(awokeAt.getHours()).padStart(2, "0")}:${String(awokeAt.getMinutes()).padStart(2, "0")}`,
-      );
-    } else {
-      setAwokeAtDate(pageDate);
-      setAwokeAtTime("");
-    }
-
-    // Initialize out_of_bed_at from saved value, otherwise use page date with empty time
-    if (metrics?.out_of_bed_at) {
-      const outOfBedAt = new Date(metrics.out_of_bed_at);
-      setOutOfBedAtDate(formatDateString(outOfBedAt));
-      setOutOfBedAtTime(
-        `${String(outOfBedAt.getHours()).padStart(2, "0")}:${String(outOfBedAt.getMinutes()).padStart(2, "0")}`,
-      );
-    } else {
-      setOutOfBedAtDate(pageDate);
-      setOutOfBedAtTime("");
-    }
-
+    showNaps(metrics);
     setSleepQuality(metrics?.sleep_quality ?? null);
     setPaidProductivity(metrics?.paid_productivity ?? null);
     setPersonalProductivity(metrics?.personal_productivity ?? null);
     setPhysicalActivity(metrics?.physical_activity ?? null);
     setOverallMood(metrics?.overall_mood ?? null);
     setMoodVolatility(metrics?.mood_volatility ?? null);
-    if (metrics?.naps && metrics.naps.length > 0) {
-      setNaps(
-        metrics.naps.map((nap, i) => {
-          const asleep = new Date(nap.asleep_at);
-          const awoke = new Date(nap.awoke_at);
-          return {
-            id: `nap-${i}-${nap.asleep_at}`,
-            asleepAtTime: `${String(asleep.getHours()).padStart(2, "0")}:${String(asleep.getMinutes()).padStart(2, "0")}`,
-            awokeAtTime: `${String(awoke.getHours()).padStart(2, "0")}:${String(awoke.getMinutes()).padStart(2, "0")}`,
-            quality: nap.quality,
-          };
-        }),
-      );
-    } else {
-      setNaps([]);
-    }
     setCurrentPage(1);
     setSaveError(null);
+    // showSleepTimes and showNaps depend only on date
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, date, metrics]);
 
   // Entering a bedtime picks its date (before 15:00 → this day, else the evening before); the date stays editable.
@@ -345,6 +351,8 @@ export function MetricsPopup({
               {/* Page 1: Sleep */}
               {currentPage === 1 && (
                 <div className="space-y-6">
+                  <SleepRefreshButton refresh={sleepRefresh} />
+
                   <TimeField
                     label="Asleep By"
                     fromFitbit={metrics?.field_sources?.asleep_by === 'google'}

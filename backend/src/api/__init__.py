@@ -43,6 +43,9 @@ ENCRYPTION_KEY = os.environ.get("ENCRYPTION_KEY", "")
 # Either empty turns the integration off.
 HEALTH_DATABASE_URL = os.environ.get("HEALTH_DATABASE_URL", "")
 HEALTH_DATA_USER_EMAIL = os.environ.get("HEALTH_DATA_USER_EMAIL", "").strip().lower()
+# health_data's sync job (projects/<project>/locations/<region>/jobs/<job>), run when the user re-fetches sleep.
+# Empty: a re-fetch only copies what the last scheduled sync stored.
+HEALTH_SYNC_JOB = os.environ.get("HEALTH_SYNC_JOB", "").strip()
 
 # notifications: each channel is off while its secret is empty.
 # The app's public https origin, for links in Telegram messages and as the VAPID subject.

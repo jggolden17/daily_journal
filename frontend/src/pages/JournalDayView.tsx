@@ -54,7 +54,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
     onConflict: (conflict) => conflictHandlerRef.current?.(conflict),
   });
   const [notice, setNotice] = useState<string | null>(null);
-  const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics, refresh: refreshMetrics } = useMetrics(targetDate);
+  const { metrics, loading: metricsLoading, saving: metricsSaving, saveMetrics, refresh: refreshMetrics, reloadQuietly } = useMetrics(targetDate);
   const [settings] = useSettings();
   const isToday = targetDate === localDateKey(new Date());
   const dayStatus = useDayStatus(targetDate);
@@ -452,6 +452,7 @@ export function JournalDayView({ date, loadingMessage = 'Loading entries...', fu
         loading={metricsLoading}
         saving={metricsSaving}
         onSave={handleMetricsSave}
+        onSleepRefetched={reloadQuietly}
         onSaveComplete={pendingIncompleteDates.length === 0 ? handleMetricsSaveComplete : undefined}
       />
       

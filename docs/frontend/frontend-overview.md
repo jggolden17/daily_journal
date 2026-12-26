@@ -32,7 +32,7 @@ Under `src/`:
 - **Period volatility** (`utils/periodVolatility.ts`): the mean of recorded daily volatility and the day-to-day swing in mood (RMSSD mapped to 1–7), shown on both reflection views.
 - **Metrics** (`/metrics`, `/metrics/sleep`, `/metrics/patterns`), sharing a range control (7d to All, Custom; kept for the session) and `useMetricDays`, which merges metrics with Fitbit days:
   - **OverviewPage**: one chart at a time (chips on a phone, tiles with last-30-day figures on desktop): mood with swing shading, sleep windows, productivity (both / paid / personal; a missing score since that part was first logged is a grey bar, paid at 4 and personal at 2, left out of averages; paid only on weekdays unless paid is tracked at weekends), activity with steps and time working out, resting HR, HRV.
-  - **SleepPage**: last night (the phone default), then sleep windows, hours of sleep, sleep quality or quality-adjusted sleep, and the Fitbit stage chart.
+  - **SleepPage**: last night (the phone default), then sleep windows, hours of sleep, sleep quality or quality-adjusted sleep, and the Fitbit stage chart. "Re-fetch from Fitbit" gets last night again (also in the morning check-in and the metrics pop-up).
   - **PatternsPage**: a 12-month calendar per metric and "this month vs" a chosen period.
   Charts are hand-drawn SVG (`components/metrics/overview/chartKit`, `chartGeometry`, `useDayPointer`): hover or tap a day for its values, tap again to open it.
 - **MetricsGridPage** (`/metrics/grid`): spreadsheet-style editor, see below.

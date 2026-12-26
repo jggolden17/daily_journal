@@ -19,6 +19,8 @@ TZ = ZoneInfo("Europe/London")
 # A slot still fires this long after its time, so a missed or slow scheduler run catches up.
 CATCH_UP = dt.timedelta(hours=2)
 SATURDAY = 5
+# The evening rule counts writing from this time on as reflecting on the day.
+AFTERNOON_START = dt.time(12, 0)
 
 FIELD_LABELS: Mapping[str, str] = {
     "sleep_quality": "sleep quality",
@@ -60,6 +62,8 @@ def _applies_on(rule_name: RuleName, rules: NotificationRules, day: dt.date) -> 
         return day.weekday() in rules.metrics.days
     if rule_name == "writing":
         return day.weekday() in rules.writing.days
+    if rule_name == "evening":
+        return day.weekday() in rules.evening.days
     if rule_name == "weekly_reflection":
         return day.weekday() == rules.weekly_reflection.weekday
     if rule_name == "problems":
@@ -76,7 +80,9 @@ def due_slots(rules: NotificationRules, now: dt.datetime) -> list[DueSlot]:
     local_now = now.astimezone(TZ)
     today = local_now.date()
     due: list[DueSlot] = []
-    rule_names: tuple[RuleName, ...] = ("metrics", "writing", "weekly_reflection", "monthly_reflection", "problems")
+    rule_names: tuple[RuleName, ...] = (
+        "metrics", "writing", "evening", "weekly_reflection", "monthly_reflection", "problems"
+    )
     for name in rule_names:
         rule = getattr(rules, name)
         if not rule.enabled or not rule.channels or not _applies_on(name, rules, today):
@@ -155,6 +161,23 @@ def writing_message(written_today: bool, today: dt.date) -> Message | None:
         title="Nothing written today",
         body="A line or two is enough.",
         path=f"/day/{today.isoformat()}",
+    )
+
+
+def afternoon_start(today: dt.date) -> dt.datetime:
+    """Noon in London on `today`."""
+    return dt.datetime.combine(today, AFTERNOON_START, tzinfo=TZ)
+
+
+def evening_message(written_since_noon: bool, today: dt.date) -> Message | None:
+    """The reminder to reflect on the day, or None when something is written since noon."""
+    if written_since_noon:
+        return None
+    return Message(
+        rule="evening",
+        title="Reflect on the day",
+        body="Nothing written since noon. How did today go?",
+        path=f"/day/{today.isoformat()}?checkin=evening",
     )
 
 

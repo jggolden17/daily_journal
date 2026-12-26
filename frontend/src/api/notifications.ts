@@ -42,6 +42,7 @@ export interface ProblemsRule extends RuleBase {
 export interface NotificationRules {
   metrics: MetricsRule;
   writing: WritingRule;
+  evening: WritingRule;
   weekly_reflection: ReflectionRule;
   monthly_reflection: ReflectionRule;
   problems: ProblemsRule;

@@ -38,6 +38,17 @@ export interface HealthFill {
   fields_filled: number;
 }
 
+/** Outcome of asking for a re-fetch of one day's sleep; the new sync itself runs on after this. */
+export interface HealthRefresh {
+  enabled: boolean;
+  available: boolean;
+  fields_filled: number;
+  sync_started: boolean;
+  /** Why no sync started, when one should have. */
+  sync_error: string | null;
+  previous_success_at: string | null;
+}
+
 export const healthApi = {
   async getDaily(startDate: string, endDate: string): Promise<HealthDaily> {
     const params = new URLSearchParams({ start_date: startDate, end_date: endDate });
@@ -49,6 +60,13 @@ export const healthApi = {
   async fill(startDate: string, endDate: string): Promise<HealthFill> {
     const params = new URLSearchParams({ start_date: startDate, end_date: endDate });
     const response = await apiClient.post<{ data: HealthFill }>(`/latest/health-data/fill?${params.toString()}`);
+    return response.data;
+  },
+
+  /** Fill a day from the last sync, then start a new Fitbit sync (see utils/sleepRefresh.ts for waiting on it). */
+  async refresh(date: string): Promise<HealthRefresh> {
+    const params = new URLSearchParams({ date });
+    const response = await apiClient.post<{ data: HealthRefresh }>(`/latest/health-data/refresh?${params.toString()}`);
     return response.data;
   },
 };

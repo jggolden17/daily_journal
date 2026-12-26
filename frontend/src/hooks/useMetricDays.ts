@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { healthApi } from '../api/health';
 import { metricsApi } from '../api/metrics';
 import { mergeDays, type MetricDay } from '../utils/metricDays';
@@ -12,8 +12,10 @@ export interface MetricDaysState {
 }
 
 /** Journal metrics and Fitbit figures for every day from `from` to `to`, merged. */
-export function useMetricDays(from: string, to: string): MetricDaysState {
+export function useMetricDays(from: string, to: string): MetricDaysState & { reload: () => void } {
   const [state, setState] = useState<MetricDaysState>({ days: [], healthEnabled: false, loading: true, error: null });
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +43,7 @@ export function useMetricDays(from: string, to: string): MetricDaysState {
     return () => {
       cancelled = true;
     };
-  }, [from, to]);
+  }, [from, to, version]);
 
-  return state;
+  return { ...state, reload };
 }

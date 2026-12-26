@@ -140,6 +140,24 @@ class TestFill:
         assert metric["field_sources"]["awoke_at"] == "google"
 
 
+class TestRefresh:
+    # the test server has no HEALTH_SYNC_JOB, so no sync is ever started
+    def test_fills_from_the_store_and_reports_the_last_sync(self, health_client: AuthenticatedClient):
+        response = health_client.post("/api/latest/health-data/refresh", params={"date": _DAY})
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["enabled"] and data["available"]
+        assert data["fields_filled"] == 4
+        assert data["sync_started"] is False and data["sync_error"] is None
+        assert _same_instant(_metric_for(health_client, _DAY)["awoke_at"], _WAKE)
+        sync = health_client.get("/api/latest/health-data/daily", params=_RANGE).json()["data"]["sync"]
+        assert data["previous_success_at"] == sync["last_success_at"]
+
+    def test_is_off_for_another_user(self, client: AuthenticatedClient):
+        data = client.post("/api/latest/health-data/refresh", params={"date": _DAY}).json()["data"]
+        assert data["enabled"] is False and data["sync_started"] is False
+
+
 class TestSavesAfterFill:
     def test_whole_day_save_of_unchanged_values_keeps_fitbit_markers(self, health_client: AuthenticatedClient):
         _fill(health_client)

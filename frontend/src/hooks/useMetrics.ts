@@ -55,6 +55,12 @@ export function useMetrics(date: string) {
     loadMetrics();
   }, [loadMetrics]);
 
+  /** Read the day again without the loading state, so an open form stays on screen. */
+  const reloadQuietly = useCallback(async () => {
+    const data = await metricsApi.getDaily(date);
+    if (data) setMetrics(data);
+  }, [date]);
+
   const saveMetrics = useCallback(async (updatedMetrics: DailyMetrics) => {
     setSaving(true);
     try {
@@ -75,6 +81,7 @@ export function useMetrics(date: string) {
     saving,
     saveMetrics,
     refresh: loadMetrics,
+    reloadQuietly,
   };
 }
 
